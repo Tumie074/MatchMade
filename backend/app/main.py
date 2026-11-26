@@ -1,47 +1,56 @@
 """Match Made API.
 
-Run locally:  uvicorn app.main:app --reload   (from the backend/ folder)
-Docs:         http://127.0.0.1:8000/docs
+Run locally (from backend/):  uvicorn app.main:app --reload
+Interactive docs:             http://127.0.0.1:8000/docs
 """
 
 from __future__ import annotations
 
-import json
-from datetime import date
-from pathlib import Path
+import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from .matching import match
-from .models import MatchReport, Opportunity, Profile
+from . import models  # noqa: F401  (registers the tables)
+from .config import get_settings
+from .db import Base, engine
+from .routers import admin, auth, me, opportunities
 
-DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "opportunities.json"
+log = logging.getLogger("matchmade")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Hackathon setup: create tables on start. Move to Alembic migrations once the schema settles.
+    Base.metadata.create_all(engine)
+    if get_settings().jwt_secret == "dev-only-change-me":
+        log.warning("JWT_SECRET is the development default. Set it in .env before any demo.")
+    yield
+
 
 app = FastAPI(
     title="Match Made API",
     description="Shows young South Africans only the opportunities they qualify for, "
-                "and the one step that opens the next.",
-    version="0.1.0",
+                "with the reason for every rule, and the one step that opens the next.",
+    version="0.2.0",
+    lifespan=lifespan,
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origin_list,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 
-def load_opportunities() -> list[Opportunity]:
-    raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    return [Opportunity.model_validate(item) for item in raw]
+app.include_router(auth.router)
+app.include_router(me.router)
+app.include_router(opportunities.router)
+app.include_router(admin.router)
 
 
-@app.get("/health")
+@app.get("/health", tags=["health"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
-
-
-@app.get("/opportunities", response_model=list[Opportunity])
-def list_opportunities() -> list[Opportunity]:
-    """All verified opportunities (demo data)."""
-    return load_opportunities()
-
-
-@app.post("/match", response_model=MatchReport)
-def match_profile(profile: Profile, today: date | None = None) -> MatchReport:
-    """Match a profile: eligible opportunities, near misses, unlock steps and blocked scams."""
-    return match(profile, load_opportunities(), today=today)

@@ -1,0 +1,560 @@
+{
+  "_note": "Demo data only. All organisations, listings and certificates are fictional. Use DEMO_TODAY=2026-11-14.",
+  "certificates": [
+    {
+      "name": "Cloud Fundamentals",
+      "cost_zar": 0,
+      "duration_weeks": 4
+    },
+    {
+      "name": "SQL for Data Analysis",
+      "cost_zar": 0,
+      "duration_weeks": 3
+    },
+    {
+      "name": "Project Management Basics",
+      "cost_zar": 1200,
+      "duration_weeks": 6
+    }
+  ],
+  "opportunities": [
+    {
+      "slug": "lumo-grad-2027",
+      "type": "graduate_programme",
+      "title": "IT Graduate Programme 2027",
+      "organisation": "Lumo Bank (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/lumo/graduates",
+      "closes_on": "2026-11-20",
+      "verified_on": "2026-11-10",
+      "status": "live",
+      "rules": [
+        {
+          "field": "field_of_study",
+          "operator": "in",
+          "value": [
+            "IT",
+            "Computer Science",
+            "Information Systems"
+          ]
+        },
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "degree"
+        },
+        {
+          "field": "min_average",
+          "operator": "gte",
+          "value": 65
+        },
+        {
+          "field": "employment",
+          "operator": "in",
+          "value": [
+            "unemployed"
+          ]
+        },
+        {
+          "field": "no_previous_graduate_programme",
+          "operator": "eq",
+          "value": true
+        },
+        {
+          "field": "age_range",
+          "operator": "between",
+          "value": [
+            null,
+            30
+          ]
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        },
+        {
+          "document_type": "certified_id"
+        },
+        {
+          "document_type": "academic_record"
+        }
+      ]
+    },
+    {
+      "slug": "siyakha-cloud-intern",
+      "type": "internship",
+      "title": "Cloud Engineering Internship",
+      "organisation": "Siyakha Tech (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/siyakha/internships",
+      "closes_on": "2026-12-05",
+      "verified_on": "2026-11-11",
+      "status": "live",
+      "rules": [
+        {
+          "field": "field_of_study",
+          "operator": "in",
+          "value": [
+            "IT",
+            "Computer Science"
+          ]
+        },
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "diploma"
+        },
+        {
+          "field": "employment",
+          "operator": "in",
+          "value": [
+            "unemployed"
+          ]
+        },
+        {
+          "field": "max_experience_months",
+          "operator": "lte",
+          "value": 12
+        },
+        {
+          "field": "certificate",
+          "operator": "has",
+          "value": "Cloud Fundamentals"
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        },
+        {
+          "document_type": "certified_id"
+        }
+      ]
+    },
+    {
+      "slug": "northgate-data-intern",
+      "type": "internship",
+      "title": "Data Analyst Internship",
+      "organisation": "Northgate Telecom (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/northgate/careers",
+      "closes_on": "2026-12-12",
+      "verified_on": "2026-11-12",
+      "status": "live",
+      "rules": [
+        {
+          "field": "field_of_study",
+          "operator": "in",
+          "value": [
+            "IT",
+            "Computer Science",
+            "Statistics"
+          ]
+        },
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "degree"
+        },
+        {
+          "field": "employment",
+          "operator": "in",
+          "value": [
+            "unemployed"
+          ]
+        },
+        {
+          "field": "certificate",
+          "operator": "has",
+          "value": "Cloud Fundamentals"
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        },
+        {
+          "document_type": "certified_id"
+        }
+      ]
+    },
+    {
+      "slug": "kopano-bi-learnership",
+      "type": "learnership",
+      "title": "Business Intelligence Learnership",
+      "organisation": "Kopano Retail (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/kopano/learnerships",
+      "closes_on": "2027-01-10",
+      "verified_on": "2026-11-12",
+      "status": "live",
+      "rules": [
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "diploma"
+        },
+        {
+          "field": "employment",
+          "operator": "in",
+          "value": [
+            "unemployed"
+          ]
+        },
+        {
+          "field": "certificate",
+          "operator": "has",
+          "value": "SQL for Data Analysis"
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        },
+        {
+          "document_type": "certified_id"
+        }
+      ]
+    },
+    {
+      "slug": "imbali-learnership",
+      "type": "learnership",
+      "title": "Systems Support Learnership",
+      "organisation": "Imbali Insurance (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/imbali/learnerships",
+      "closes_on": "2027-01-15",
+      "verified_on": "2026-11-09",
+      "status": "live",
+      "rules": [
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "matric"
+        },
+        {
+          "field": "employment",
+          "operator": "in",
+          "value": [
+            "unemployed"
+          ]
+        },
+        {
+          "field": "location",
+          "operator": "in",
+          "value": [
+            "Gauteng",
+            "Mpumalanga"
+          ]
+        },
+        {
+          "field": "age_range",
+          "operator": "between",
+          "value": [
+            18,
+            35
+          ]
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        },
+        {
+          "document_type": "certified_id",
+          "max_age_days": 180
+        }
+      ]
+    },
+    {
+      "slug": "kasi-founders-grant",
+      "type": "funding",
+      "title": "Kasi Founders Seed Grant",
+      "organisation": "Kasi Founders Fund (fictional)",
+      "province": null,
+      "official_url": "https://example.org/kasi-founders",
+      "closes_on": "2027-02-28",
+      "verified_on": "2026-11-05",
+      "status": "live",
+      "rules": [
+        {
+          "field": "age_range",
+          "operator": "between",
+          "value": [
+            18,
+            35
+          ]
+        },
+        {
+          "field": "location",
+          "operator": "in",
+          "value": [
+            "Gauteng",
+            "Limpopo",
+            "North West"
+          ]
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "business_plan"
+        },
+        {
+          "document_type": "certified_id"
+        }
+      ]
+    },
+    {
+      "slug": "ubuntu-bursary-2027",
+      "type": "bursary",
+      "title": "Postgraduate ICT Bursary 2027",
+      "organisation": "Ubuntu Futures Trust (fictional)",
+      "province": null,
+      "official_url": "https://example.org/ubuntu-futures/bursary",
+      "closes_on": "2027-01-31",
+      "verified_on": null,
+      "status": "pending",
+      "rules": [
+        {
+          "field": "field_of_study",
+          "operator": "in",
+          "value": [
+            "IT",
+            "Computer Science"
+          ]
+        },
+        {
+          "field": "min_average",
+          "operator": "gte",
+          "value": 70,
+          "confidence": 0.55
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "academic_record"
+        }
+      ]
+    },
+    {
+      "slug": "mzansi-youth-hack-2026",
+      "type": "hackathon",
+      "title": "Mzansi Youth Civic Hackathon",
+      "organisation": "Open Kasi Labs (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/open-kasi/hackathon",
+      "closes_on": "2026-12-01",
+      "verified_on": "2026-11-12",
+      "starts_on": "2026-12-11",
+      "ends_on": "2026-12-13",
+      "mode": "in_person",
+      "cost_zar": 0,
+      "status": "live",
+      "rules": [
+        {
+          "field": "age_range",
+          "operator": "between",
+          "value": [
+            18,
+            35
+          ]
+        },
+        {
+          "field": "employment",
+          "operator": "in",
+          "value": [
+            "student",
+            "unemployed"
+          ]
+        }
+      ],
+      "required_documents": []
+    },
+    {
+      "slug": "township-pitch-2027",
+      "type": "competition",
+      "title": "Township Business Pitch Competition",
+      "organisation": "Ikusasa Enterprise Hub (fictional)",
+      "province": null,
+      "official_url": "https://example.org/ikusasa/pitch",
+      "closes_on": "2027-01-25",
+      "verified_on": "2026-11-10",
+      "starts_on": "2027-02-20",
+      "ends_on": "2027-02-20",
+      "mode": "hybrid",
+      "cost_zar": 0,
+      "status": "live",
+      "rules": [
+        {
+          "field": "age_range",
+          "operator": "between",
+          "value": [
+            18,
+            35
+          ]
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "business_plan"
+        }
+      ]
+    },
+    {
+      "slug": "data-basics-course",
+      "type": "short_course",
+      "title": "Data Analysis Basics (6 weeks, online)",
+      "organisation": "Lesedi Digital Academy (fictional)",
+      "province": null,
+      "official_url": "https://example.org/lesedi/data-basics",
+      "closes_on": "2027-01-20",
+      "verified_on": "2026-11-11",
+      "starts_on": "2027-02-01",
+      "ends_on": "2027-03-15",
+      "mode": "online",
+      "cost_zar": 0,
+      "status": "live",
+      "rules": [
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "matric"
+        }
+      ],
+      "required_documents": []
+    },
+    {
+      "slug": "women-in-cloud-workshop",
+      "type": "workshop",
+      "title": "Cloud Careers Workshop",
+      "organisation": "Siyakha Tech (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/siyakha/workshop",
+      "closes_on": "2026-12-03",
+      "verified_on": "2026-11-12",
+      "starts_on": "2026-12-05",
+      "ends_on": "2026-12-05",
+      "mode": "in_person",
+      "cost_zar": 150,
+      "status": "live",
+      "rules": [
+        {
+          "field": "location",
+          "operator": "in",
+          "value": [
+            "Gauteng"
+          ]
+        }
+      ],
+      "required_documents": []
+    },
+    {
+      "slug": "school-tutor-volunteer",
+      "type": "volunteering",
+      "title": "Saturday Maths Tutor Volunteer",
+      "organisation": "Thuto Trust (fictional)",
+      "province": "Limpopo",
+      "official_url": "https://example.org/thuto/volunteer",
+      "closes_on": "2027-01-31",
+      "verified_on": "2026-11-09",
+      "starts_on": "2027-02-06",
+      "ends_on": null,
+      "mode": "in_person",
+      "cost_zar": 0,
+      "status": "live",
+      "rules": [
+        {
+          "field": "location",
+          "operator": "in",
+          "value": [
+            "Limpopo"
+          ]
+        },
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "matric"
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        }
+      ]
+    },
+    {
+      "slug": "riverbend-grad-closed",
+      "type": "graduate_programme",
+      "title": "Municipal ICT Graduate Programme",
+      "organisation": "Riverbend Municipality (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/riverbend/graduates",
+      "closes_on": "2026-08-31",
+      "verified_on": "2026-08-01",
+      "status": "live",
+      "rules": [
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "degree"
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        }
+      ]
+    },
+    {
+      "slug": "quickjobs-scam",
+      "type": "job",
+      "title": "Data Capturer, start Monday",
+      "organisation": "QuickJobs (fictional)",
+      "province": "Gauteng",
+      "official_url": null,
+      "closes_on": "2026-12-31",
+      "verified_on": null,
+      "status": "blocked",
+      "asks_for_fee": true,
+      "rules": [],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        }
+      ]
+    }
+  ],
+  "demo_youth": {
+    "email": "thandi@demo.matchmade.local",
+    "password": "thandi-demo-2026",
+    "profile": {
+      "qualification_level": "degree",
+      "field_of_study": "IT",
+      "average_pct": 68,
+      "province": "Gauteng",
+      "area": "Mamelodi",
+      "birth_year": 2004,
+      "employment_status": "unemployed",
+      "experience_months": 0,
+      "been_on_graduate_programme": false,
+      "interests": [
+        "cloud",
+        "data"
+      ],
+      "certificates": []
+    },
+    "documents": [
+      {
+        "type": "cv"
+      },
+      {
+        "type": "academic_record"
+      },
+      {
+        "type": "certified_id",
+        "certified_on": "2026-06-01"
+      }
+    ]
+  }
+}

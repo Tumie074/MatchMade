@@ -1,0 +1,123 @@
+"""Admin review: low-confidence extractions, unverified and reported listings (FR-21)."""
+
+from __future__ import annotations
+
+import re
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from ..config import get_settings, today
+from ..db import get_db
+from ..extraction import LLM, ExtractionError, extract, get_llm
+from ..models import AuditLog, Edge, Node, Opportunity, RequiredDocument, Rule, User
+from ..schemas import DecisionIn, ExtractIn, ExtractOut, OpportunitySummary, ReviewItem, RuleOut
+from ..security import admin_user
+from ..services import report_count
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+@router.get("/review-queue", response_model=list[ReviewItem])
+def review_queue(_: User = Depends(admin_user), db: Session = Depends(get_db)) -> list[ReviewItem]:
+    threshold = get_settings().extraction_confidence_threshold
+    opps = db.scalars(select(Opportunity).options(selectinload(Opportunity.rules)).order_by(Opportunity.closes_on))
+    queue: list[ReviewItem] = []
+    for o in opps:
+        if o.status in ("blocked", "closed"):
+            continue
+        low = [r for r in o.rules if r.confidence < threshold]
+        reports = report_count(db, o.id)
+        if o.status != "pending" and not low and not reports:
+            continue
+        reasons: list[str] = []
+        if o.status == "pending":
+            reasons.append("Waiting for review.")
+        if low:
+            reasons.append(f"{len(low)} rule(s) extracted with low confidence (BR-04).")
+        if o.verified_on is None:
+            reasons.append("Closing date not yet checked on the official source (BR-09).")
+        if o.asks_for_fee:
+            reasons.append("Asks applicants for money (BR-08).")
+        if reports:
+            reasons.append(f"Reported by {reports} user(s).")
+        queue.append(ReviewItem(
+                opportunity=OpportunitySummary.model_validate(o), status=o.status, reasons=reasons,
+                report_count=reports, low_confidence_rules=[RuleOut.model_validate(r) for r in low],
+            ))
+    return queue
+
+
+@router.post("/listings/{opp_id}/decision", response_model=OpportunitySummary)
+def decide(opp_id: int, body: DecisionIn, admin: User = Depends(admin_user),
+           db: Session = Depends(get_db)) -> Opportunity:
+    """Publish or block a listing. Every decision is written to the audit log."""
+    opp = db.get(Opportunity, opp_id)
+    if opp is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Listing not found.")
+    if body.closes_on:
+        opp.closes_on = body.closes_on
+    if body.verified_on:
+        opp.verified_on = body.verified_on
+    if body.action == "publish":
+        if opp.asks_for_fee:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                "Listings that ask applicants for money can't be published (BR-08).")
+        if opp.verified_on is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                "Check the closing date on the official source first (BR-09).")
+        opp.status = "live"
+    else:
+        opp.status = "blocked"
+    db.add(AuditLog(actor_id=admin.id, action=body.action, opportunity_id=opp.id, detail=body.note))
+    db.commit()
+    return opp
+
+
+@router.post("/extract", response_model=ExtractOut, status_code=status.HTTP_201_CREATED)
+def extract_advert(body: ExtractIn, admin: User = Depends(admin_user), db: Session = Depends(get_db),
+                   llm: LLM = Depends(get_llm)) -> ExtractOut:
+    """Paste an advert: the local AI turns it into rules and saves a PENDING listing for review.
+
+    Nothing goes live until an admin publishes it with a verified closing date.
+    """
+    try:
+        ex, rules, warnings = extract(body.advert_text, llm)
+    except ExtractionError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+
+    slug = re.sub(r"[^a-z0-9]+", "-", f"{ex.organisation} {ex.title}".lower()).strip("-")[:60]
+    opp = Opportunity(
+        slug=f"{slug}-{uuid.uuid4().hex[:6]}", type=ex.type, title=ex.title, organisation=ex.organisation,
+        province=ex.provinces[0] if len(ex.provinces) == 1 else None,
+        official_url=body.official_url or ex.official_url,
+        closes_on=ex.closes_on or today(),
+        status="blocked" if ex.asks_for_fee else "pending",
+        asks_for_fee=ex.asks_for_fee, advert_text=body.advert_text,
+    )
+    opp.rules = [Rule(**r) for r in rules]
+    opp.required_documents = [RequiredDocument(document_type=d) for d in ex.documents]
+    db.add(opp)
+    db.flush()
+
+    # Link required certificates into the Unlock graph.
+    opp_node = Node(type="opportunity", name=f"opportunity:{opp.slug}")
+    db.add(opp_node)
+    db.flush()
+    for cert in ex.certificates:
+        node = db.scalar(select(Node).where(Node.name == cert))
+        if node is None:
+            node = Node(type="certificate", name=cert)
+            db.add(node)
+            db.flush()
+        db.add(Edge(from_id=node.id, to_id=opp_node.id, type="opens"))
+
+    db.add(AuditLog(actor_id=admin.id, action="extracted", opportunity_id=opp.id,
+                    detail=f"{len(rules)} rules; {len(warnings)} warnings"))
+    db.commit()
+    return ExtractOut(
+        opportunity=OpportunitySummary.model_validate(opp), status=opp.status, asks_for_fee=opp.asks_for_fee,
+        rules=rules, required_documents=list(ex.documents), warnings=warnings,
+    )
