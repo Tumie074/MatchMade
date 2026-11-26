@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..config import get_settings, today
 from ..db import get_db
-from ..engine.matching import CHECK, FAIL, NO, YES
+from ..engine.matching import CHECK, FAIL, YES
 from ..engine.unlock import StepCandidate, rank_steps
-from ..models import AuditLog, Node, Opportunity, Report, SavedItem, User
+from ..models import Certificate, ListingDecision, NotificationPreference, Opportunity, Reminder, Report, SavedItem, User
 from ..schemas import (
     GraphEdgeOut,
     GraphNodeOut,
@@ -29,8 +30,11 @@ from ..schemas import (
 )
 from ..security import consented_youth
 from ..services import (
+
     document_data,
+    enqueue_graph_event,
     evaluate_for_user,
+    is_visible,
     opportunity_data,
     profile_data,
     reminder_dates,
@@ -43,9 +47,9 @@ from ..services import (
 router = APIRouter(tags=["opportunities"])
 
 
-def _get_visible(db: Session, opp_id: int, now: date) -> Opportunity:
+def _get_visible(db: Session, opp_id: uuid.UUID, now: date) -> Opportunity:
     opp = db.get(Opportunity, opp_id)
-    if opp is None or opp.status != "live" or opp.closes_on < now or opp.asks_for_fee:
+    if not is_visible(opp, now):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This opportunity isn't available.")
     return opp
 
@@ -63,7 +67,7 @@ def my_matches(
 ) -> MatchesOut:
     """What the user qualifies for, with the reason for every rule (FR-04, FR-05, FR-06)."""
     opps = visible_opportunities(db, now)
-    results = evaluate_for_user(user, opps, now)
+    results = evaluate_for_user(db, user, opps, now)
     store_matches(db, user, results)
 
     saved_ids = {s.opportunity_id for s in user.saved}
@@ -73,7 +77,7 @@ def my_matches(
             continue
         if province and o.province and o.province.lower() != province.lower():
             continue
-        if closes_before and o.closes_on > closes_before:
+        if closes_before and (o.closes_on is None or o.closes_on > closes_before):
             continue
         if mode and o.mode != mode:
             continue
@@ -87,7 +91,7 @@ def my_matches(
         elif sum(c.status == FAIL for c in ev.checks) == 1:
             near.append(m)
 
-    soon = [m for m in qualify if m.days_left <= 7]
+    soon = [m for m in qualify if m.days_left is not None and m.days_left <= 7]
     summary = f"You qualify for {len(qualify)} {'opportunity' if len(qualify) == 1 else 'opportunities'}."
     if soon:
         summary += f" {len(soon)} {'closes' if len(soon) == 1 else 'close'} within a week."
@@ -95,19 +99,19 @@ def my_matches(
 
 
 @router.get("/opportunities/{opp_id}", response_model=MatchOut)
-def opportunity_detail(opp_id: int, user: User = Depends(consented_youth), db: Session = Depends(get_db),
+def opportunity_detail(opp_id: uuid.UUID, user: User = Depends(consented_youth), db: Session = Depends(get_db),
                        now: date = Depends(today)) -> MatchOut:
     """One opportunity with the rules met and not met, documents and readiness."""
     opp = _get_visible(db, opp_id, now)
-    [(o, ev)] = evaluate_for_user(user, [opp], now)
+    [(o, ev)] = evaluate_for_user(db, user, [opp], now)
     return to_match_out(o, ev, now, any(s.opportunity_id == o.id for s in user.saved))
 
 
 def _unlock(db: Session, user: User, now: date):
     opps = visible_opportunities(db, now)
-    candidates = [StepCandidate(n.name, n.cost_zar, n.duration_weeks, n.url)
-                  for n in db.scalars(select(Node).where(Node.type == "certificate"))]
-    steps = rank_steps(profile_data(user.profile), [opportunity_data(o) for o in opps], candidates,
+    candidates = [StepCandidate(c.name, c.cost_zar, c.duration_hours, c.url, tuple(c.skills or ()))
+                  for c in db.scalars(select(Certificate))]
+    steps = rank_steps(profile_data(db, user.profile), [opportunity_data(o) for o in opps], candidates,
                        document_data(user.documents), now)
     return steps, {o.id: o for o in opps}
 
@@ -123,11 +127,11 @@ def my_unlock(user: User = Depends(consented_youth), db: Session = Depends(get_d
 @router.get("/me/unlock/graph", response_model=UnlockGraphOut)
 def my_unlock_graph(user: User = Depends(consented_youth), db: Session = Depends(get_db),
                     now: date = Depends(today)) -> UnlockGraphOut:
-    """You → next certificates → the opportunities each one opens (FR-22)."""
+    """You -> next certificates -> the opportunities each one opens (FR-22)."""
     steps, by_id = _unlock(db, user, now)
     nodes = [GraphNodeOut(id="you", label="You", type="you")]
     edges: list[GraphEdgeOut] = []
-    seen: set[int] = set()
+    seen: set = set()
     for i, s in enumerate(steps[:3]):
         cid = f"cert-{i}"
         nodes.append(GraphNodeOut(id=cid, label=s.name, type="certificate"))
@@ -140,33 +144,46 @@ def my_unlock_graph(user: User = Depends(consented_youth), db: Session = Depends
     return UnlockGraphOut(nodes=nodes, edges=edges)
 
 
+def _saved_out(item: SavedItem) -> SavedOut:
+    return SavedOut(opportunity=OpportunitySummary.model_validate(item.opportunity),
+                    reminders_on=bool(item.reminders),
+                    reminder_dates=sorted({r.remind_on for r in item.reminders}))
+
+
 @router.get("/me/saved", response_model=list[SavedOut])
 def list_saved(user: User = Depends(consented_youth), now: date = Depends(today)) -> list[SavedOut]:
-    items = [s for s in user.saved if s.opportunity.closes_on >= now]
-    items.sort(key=lambda s: s.opportunity.closes_on)
-    return [SavedOut(opportunity=OpportunitySummary.model_validate(s.opportunity), reminders_on=s.reminders_on,
-                     reminder_dates=reminder_dates(s.opportunity.closes_on, now) if s.reminders_on else [])
-            for s in items]
+    items = [s for s in user.saved if s.opportunity.closes_on is None or s.opportunity.closes_on >= now]
+    items.sort(key=lambda s: (s.opportunity.closes_on is None, s.opportunity.closes_on or date.max))
+    return [_saved_out(s) for s in items]
 
 
 @router.post("/me/saved/{opp_id}", response_model=SavedOut, status_code=status.HTTP_201_CREATED)
-def save(opp_id: int, body: SavedIn | None = None, user: User = Depends(consented_youth),
+def save(opp_id: uuid.UUID, body: SavedIn | None = None, user: User = Depends(consented_youth),
          db: Session = Depends(get_db), now: date = Depends(today)) -> SavedOut:
-    """Save an opportunity; reminders go out 7, 3 and 1 days before it closes (BR-11)."""
+    """Save an opportunity; reminders are scheduled 7, 3 and 1 days before it closes (BR-11)."""
     opp = _get_visible(db, opp_id, now)
-    reminders_on = body.reminders_on if body else True
     item = db.scalar(select(SavedItem).where(SavedItem.user_id == user.id, SavedItem.opportunity_id == opp.id))
     if item is None:
         item = SavedItem(user_id=user.id, opportunity_id=opp.id)
-    item.reminders_on = reminders_on
-    db.add(item)
+        db.add(item)
+        db.flush()
+    pref = db.scalar(select(NotificationPreference).where(NotificationPreference.user_id == user.id,
+                                                          NotificationPreference.channel == "push"))
+    want = (body.reminders_on if body else True) and (pref is None or pref.reminders_enabled)
+    for r in list(item.reminders):
+        if r.sent_at is None:
+            item.reminders.remove(r)
+    db.flush()
+    if want:
+        for offset, when in reminder_dates(opp.closes_on, now):
+            item.reminders.append(Reminder(remind_on=when, offset_days=offset, channel="push"))
     db.commit()
-    return SavedOut(opportunity=OpportunitySummary.model_validate(opp), reminders_on=reminders_on,
-                    reminder_dates=reminder_dates(opp.closes_on, now) if reminders_on else [])
+    db.refresh(item)
+    return _saved_out(item)
 
 
 @router.delete("/me/saved/{opp_id}", status_code=status.HTTP_204_NO_CONTENT)
-def unsave(opp_id: int, user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> Response:
+def unsave(opp_id: uuid.UUID, user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> Response:
     item = db.scalar(select(SavedItem).where(SavedItem.user_id == user.id, SavedItem.opportunity_id == opp_id))
     if item:
         db.delete(item)
@@ -179,12 +196,15 @@ def _ics_text(text: str) -> str:
 
 
 @router.get("/me/saved/{opp_id}/calendar.ics")
-def calendar_file(opp_id: int, user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> Response:
+def calendar_file(opp_id: uuid.UUID, user: User = Depends(consented_youth),
+                  db: Session = Depends(get_db)) -> Response:
     """A calendar file for the closing date, with a reminder the day before (FR-14)."""
     item = db.scalar(select(SavedItem).where(SavedItem.user_id == user.id, SavedItem.opportunity_id == opp_id))
     if item is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Save this opportunity first.")
     o = item.opportunity
+    if o.closes_on is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "This opportunity has no closing date.")
     day = o.closes_on.strftime("%Y%m%d")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = [
@@ -201,7 +221,7 @@ def calendar_file(opp_id: int, user: User = Depends(consented_youth), db: Sessio
 
 
 @router.post("/opportunities/{opp_id}/reports", status_code=status.HTTP_201_CREATED)
-def report_listing(opp_id: int, body: ReportIn, user: User = Depends(consented_youth),
+def report_listing(opp_id: uuid.UUID, body: ReportIn, user: User = Depends(consented_youth),
                    db: Session = Depends(get_db)) -> dict:
     """Report a suspicious listing. At 3 reports it is hidden until an admin reviews it (FR-12, BR-10)."""
     opp = db.get(Opportunity, opp_id)
@@ -212,10 +232,12 @@ def report_listing(opp_id: int, body: ReportIn, user: User = Depends(consented_y
         db.commit()
     except IntegrityError:
         db.rollback()
-        return {"status": "already_reported"}
+        return {"status": "already_reported", "hidden": opp.status != "live"}
     count = report_count(db, opp.id)
     if opp.status == "live" and count >= get_settings().report_hide_threshold:
-        opp.status = "pending"
-        db.add(AuditLog(action="hidden_by_reports", opportunity_id=opp.id, detail=f"{count} reports"))
+        opp.status = "hidden"
+        db.add(ListingDecision(opportunity_id=opp.id, admin_id=None, decision="hide",
+                               reason=f"Hidden automatically after {count} reports (BR-10)."))
+        enqueue_graph_event(db, opp, "hidden")
         db.commit()
     return {"status": "reported", "hidden": opp.status != "live"}

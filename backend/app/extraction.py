@@ -29,7 +29,7 @@ Province = Literal[
     "Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo",
     "Mpumalanga", "North West", "Northern Cape", "Western Cape",
 ]
-DocType = Literal["cv", "certified_id", "academic_record", "matric_certificate", "proof_of_address", "business_plan"]
+DocType = Literal["cv", "certified_id_copy", "transcript", "matric_certificate", "proof_of_address", "business_plan"]
 OppType = Literal[
     "job", "learnership", "bursary", "internship", "graduate_programme", "funding",
     "hackathon", "competition", "short_course", "workshop", "volunteering", "fellowship",
@@ -66,7 +66,7 @@ Only fill in a field if the advert clearly states it. Leave lists empty and valu
 - min_age / max_age: from phrases like "aged 18 to 35" or "under 30" (max_age 29).
 - max_experience_months: e.g. "no more than 12 months' experience" gives 12.
 - no_previous_graduate_programme: true only if people who were on a graduate programme are excluded.
-- documents: cv, certified_id (certified ID copy), academic_record (transcript or results),
+- documents: cv, certified_id_copy (certified ID copy), transcript (academic record or results),
   matric_certificate, proof_of_address, business_plan.
 - asks_for_fee: true if applicants must pay anything to apply, register or be placed.
 - confidence: from 0 to 1, how sure you are about the whole form.

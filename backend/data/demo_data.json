@@ -1,20 +1,164 @@
 {
   "_note": "Demo data only. All organisations, listings and certificates are fictional. Use DEMO_TODAY=2026-11-14.",
+  "fields_of_study": [
+    {
+      "code": "STEM",
+      "name": "STEM",
+      "parent": null
+    },
+    {
+      "code": "ICT",
+      "name": "ICT",
+      "parent": "STEM"
+    },
+    {
+      "code": "IT",
+      "name": "IT",
+      "parent": "ICT"
+    },
+    {
+      "code": "CS",
+      "name": "Computer Science",
+      "parent": "ICT"
+    },
+    {
+      "code": "IS",
+      "name": "Information Systems",
+      "parent": "ICT"
+    },
+    {
+      "code": "STATS",
+      "name": "Statistics",
+      "parent": "STEM"
+    },
+    {
+      "code": "ENG",
+      "name": "Engineering",
+      "parent": "STEM"
+    },
+    {
+      "code": "COMM",
+      "name": "Commerce",
+      "parent": null
+    },
+    {
+      "code": "ACC",
+      "name": "Accounting",
+      "parent": "COMM"
+    },
+    {
+      "code": "BM",
+      "name": "Business Management",
+      "parent": "COMM"
+    }
+  ],
+  "areas": [
+    {
+      "code": "MAMELODI",
+      "name": "Mamelodi",
+      "province": "Gauteng"
+    },
+    {
+      "code": "SOWETO",
+      "name": "Soweto",
+      "province": "Gauteng"
+    },
+    {
+      "code": "JHB",
+      "name": "Johannesburg",
+      "province": "Gauteng"
+    },
+    {
+      "code": "PTA",
+      "name": "Pretoria",
+      "province": "Gauteng"
+    },
+    {
+      "code": "TEMBISA",
+      "name": "Tembisa",
+      "province": "Gauteng"
+    },
+    {
+      "code": "POLOKWANE",
+      "name": "Polokwane",
+      "province": "Limpopo"
+    },
+    {
+      "code": "MAHIKENG",
+      "name": "Mahikeng",
+      "province": "North West"
+    },
+    {
+      "code": "MBOMBELA",
+      "name": "Mbombela",
+      "province": "Mpumalanga"
+    },
+    {
+      "code": "DURBAN",
+      "name": "Durban",
+      "province": "KwaZulu-Natal"
+    },
+    {
+      "code": "CPT",
+      "name": "Cape Town",
+      "province": "Western Cape"
+    }
+  ],
+  "skills": [
+    {
+      "code": "CLOUD",
+      "name": "Cloud computing"
+    },
+    {
+      "code": "SQL",
+      "name": "SQL"
+    },
+    {
+      "code": "EXCEL",
+      "name": "Spreadsheets"
+    },
+    {
+      "code": "PROJECT_MANAGEMENT",
+      "name": "Project management"
+    }
+  ],
   "certificates": [
     {
       "name": "Cloud Fundamentals",
+      "provider": "Siyakha Academy (fictional)",
       "cost_zar": 0,
-      "duration_weeks": 4
+      "duration_hours": 20,
+      "skills": [
+        "CLOUD"
+      ]
     },
     {
       "name": "SQL for Data Analysis",
+      "provider": "Lesedi Digital Academy (fictional)",
       "cost_zar": 0,
-      "duration_weeks": 3
+      "duration_hours": 15,
+      "skills": [
+        "SQL"
+      ]
+    },
+    {
+      "name": "Data Analytics Basics",
+      "provider": "Kopano Skills (fictional)",
+      "cost_zar": 500,
+      "duration_hours": 40,
+      "skills": [
+        "SQL",
+        "EXCEL"
+      ]
     },
     {
       "name": "Project Management Basics",
+      "provider": "Ikusasa Enterprise Hub (fictional)",
       "cost_zar": 1200,
-      "duration_weeks": 6
+      "duration_hours": 30,
+      "skills": [
+        "PROJECT_MANAGEMENT"
+      ]
     }
   ],
   "opportunities": [
@@ -74,10 +218,10 @@
           "document_type": "cv"
         },
         {
-          "document_type": "certified_id"
+          "document_type": "certified_id_copy"
         },
         {
-          "document_type": "academic_record"
+          "document_type": "transcript"
         }
       ]
     },
@@ -128,7 +272,7 @@
           "document_type": "cv"
         },
         {
-          "document_type": "certified_id"
+          "document_type": "certified_id_copy"
         }
       ]
     },
@@ -147,8 +291,7 @@
           "field": "field_of_study",
           "operator": "in",
           "value": [
-            "IT",
-            "Computer Science",
+            "ICT",
             "Statistics"
           ]
         },
@@ -175,7 +318,7 @@
           "document_type": "cv"
         },
         {
-          "document_type": "certified_id"
+          "document_type": "certified_id_copy"
         }
       ]
     },
@@ -203,9 +346,9 @@
           ]
         },
         {
-          "field": "certificate",
+          "field": "skill",
           "operator": "has",
-          "value": "SQL for Data Analysis"
+          "value": "SQL"
         }
       ],
       "required_documents": [
@@ -213,7 +356,7 @@
           "document_type": "cv"
         },
         {
-          "document_type": "certified_id"
+          "document_type": "certified_id_copy"
         }
       ]
     },
@@ -262,7 +405,7 @@
           "document_type": "cv"
         },
         {
-          "document_type": "certified_id",
+          "document_type": "certified_id_copy",
           "max_age_days": 180
         }
       ]
@@ -301,7 +444,7 @@
           "document_type": "business_plan"
         },
         {
-          "document_type": "certified_id"
+          "document_type": "certified_id_copy"
         }
       ]
     },
@@ -333,7 +476,7 @@
       ],
       "required_documents": [
         {
-          "document_type": "academic_record"
+          "document_type": "transcript"
         }
       ]
     },
@@ -549,10 +692,10 @@
         "type": "cv"
       },
       {
-        "type": "academic_record"
+        "type": "transcript"
       },
       {
-        "type": "certified_id",
+        "type": "certified_id_copy",
         "certified_on": "2026-06-01"
       }
     ]

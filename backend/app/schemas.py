@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
 
 Qualification = Literal["matric", "certificate", "diploma", "degree", "honours", "masters"]
 Employment = Literal["unemployed", "employed", "student", "self_employed"]
@@ -44,8 +45,8 @@ class ConsentIn(BaseModel):
 
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    id: int
-    email: str
+    id: uuid.UUID
+    email: str | None
     role: str
     consent_given_at: datetime | None
 
@@ -73,14 +74,18 @@ class ProfileOut(ProfileIn):
 
 # ---------- Documents ----------
 
+DocType = Literal["cv", "certified_id_copy", "transcript", "certificate", "matric_certificate",
+                  "proof_of_address", "business_plan", "other"]
+
+
 class DocumentIn(BaseModel):
-    type: Literal["cv", "certified_id", "academic_record", "matric_certificate", "proof_of_address", "business_plan"]
+    type: DocType
     certified_on: date | None = None
 
 
 class DocumentOut(DocumentIn):
     model_config = ConfigDict(from_attributes=True)
-    id: int
+    id: uuid.UUID
     uploaded_at: datetime
     upload_url: str | None = Field(default=None, description="Short-lived MinIO link (coming in the next stage).")
 
@@ -89,19 +94,20 @@ class DocumentOut(DocumentIn):
 
 class RuleOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    field: str
+    field: str = Field(validation_alias=AliasChoices("field", "kind"))
     operator: str
     value: Any
+    confidence: float = 1.0
 
 
 class OpportunitySummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    id: int
+    id: uuid.UUID
     type: str
     title: str
     organisation: str
     province: str | None
-    closes_on: date
+    closes_on: date | None = Field(description="None means open until filled.")
     official_url: str | None
     verified_on: date | None
     starts_on: date | None = Field(default=None, description="Event or programme start (hackathons, courses).")
@@ -129,7 +135,7 @@ class MatchOut(BaseModel):
     missing_profile_fields: list[str]
     documents: list[DocCheckOut]
     readiness_pct: int
-    days_left: int
+    days_left: int | None
     saved: bool = False
 
 
@@ -145,10 +151,11 @@ class MatchesOut(BaseModel):
 class UnlockStepOut(BaseModel):
     name: str
     opens: int
-    opportunity_ids: list[int]
+    opportunity_ids: list[uuid.UUID]
     cost_zar: int
-    duration_weeks: int | None
+    duration_hours: int | None
     url: str | None
+    skills: list[str] = Field(description="Skills this certificate teaches.")
 
 
 class GraphNodeOut(BaseModel):

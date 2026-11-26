@@ -9,7 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # Repo-root .env, then backend/.env. Empty values (e.g. "DEMO_TODAY=") mean "use the default".
+    model_config = SettingsConfigDict(env_file=("../.env", ".env"), extra="ignore", env_ignore_empty=True)
 
     # SQLite works with no setup; docker-compose sets a PostgreSQL URL.
     database_url: str = "sqlite:///./matchmade.db"
@@ -27,6 +28,13 @@ class Settings(BaseSettings):
     extraction_confidence_threshold: float = 0.8  # BR-04
     reminder_days: str = "7,3,1"                  # BR-11
 
+    # Neo4j knowledge graph (optional). Empty = run without it.
+    neo4j_uri: str = ""
+    neo4j_user: str = "neo4j"
+    neo4j_password: str = ""
+
+    privacy_policy_version: str = "2026-11"
+
     # Local AI (Ollama). Free and offline.
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:3b"
@@ -37,7 +45,7 @@ class Settings(BaseSettings):
 
     # First admin account, created by `python -m app.seed`.
     admin_email: str = "admin@matchmade.local"
-    admin_password: str = "change-me-admin"
+    admin_password: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

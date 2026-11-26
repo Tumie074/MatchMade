@@ -12,9 +12,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import models  # noqa: F401  (registers the tables)
 from .config import get_settings
-from .db import Base, engine
+from .db import engine, prepare_database
 from .routers import admin, auth, me, opportunities
 
 log = logging.getLogger("matchmade")
@@ -22,8 +21,8 @@ log = logging.getLogger("matchmade")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Hackathon setup: create tables on start. Move to Alembic migrations once the schema settles.
-    Base.metadata.create_all(engine)
+    # PostgreSQL: apply database/postgres migrations. SQLite: create the tables from the models.
+    prepare_database(engine)
     if get_settings().jwt_secret == "dev-only-change-me":
         log.warning("JWT_SECRET is the development default. Set it in .env before any demo.")
     yield
@@ -33,7 +32,7 @@ app = FastAPI(
     title="Match Made API",
     description="Shows young South Africans only the opportunities they qualify for, "
                 "with the reason for every rule, and the one step that opens the next.",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 

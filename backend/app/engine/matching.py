@@ -12,6 +12,9 @@ from datetime import date
 from typing import Any
 
 QUALIFICATION_LEVELS = ["matric", "certificate", "diploma", "degree", "honours", "masters"]
+# South African NQF levels for each qualification name (profiles store the NQF number).
+NQF = {"matric": 4, "certificate": 5, "diploma": 6, "degree": 7, "honours": 8, "masters": 9}
+NQF_TO_NAME = {v: k for k, v in NQF.items()}
 
 YES, NO, CHECK = "yes", "no", "check_needed"
 PASS, FAIL, UNKNOWN = "pass", "fail", "unknown"
@@ -28,6 +31,8 @@ class ProfileData:
     experience_months: int | None = None
     been_on_graduate_programme: bool | None = None
     certificates: tuple[str, ...] = ()
+    skills: tuple[str, ...] = ()            # skill codes taught by the certificates held
+    field_ancestors: tuple[str, ...] = ()   # e.g. IT -> ("ICT", "STEM"), from the field hierarchy
 
 
 @dataclass(frozen=True)
@@ -35,7 +40,7 @@ class RuleData:
     field: str
     operator: str
     value: Any
-    id: int | None = None
+    id: Any = None
 
 
 @dataclass(frozen=True)
@@ -52,7 +57,7 @@ class DocumentData:
 
 @dataclass(frozen=True)
 class OpportunityData:
-    id: int
+    id: Any
     rules: tuple[RuleData, ...]
     required_documents: tuple[DocRequirement, ...] = ()
 
@@ -74,7 +79,7 @@ class DocCheck:
 
 @dataclass
 class Evaluation:
-    opportunity_id: int
+    opportunity_id: Any
     result: str  # yes, no, check_needed
     checks: list[RuleCheck] = field(default_factory=list)
     documents: list[DocCheck] = field(default_factory=list)
@@ -114,14 +119,20 @@ def check_rule(rule: RuleData, p: ProfileData, today: date) -> RuleCheck:
         need = f"Needs a qualification in {_join(list(v))}"
         if p.field_of_study is None:
             return _unknown(f, need, "field of study")
-        ok = _norm(p.field_of_study) in {_norm(x) for x in v}
-        return RuleCheck(f, PASS if ok else FAIL, f"{need}; you studied {p.field_of_study}.")
+        wanted = {_norm(x) for x in v}
+        if _norm(p.field_of_study) in wanted:
+            return RuleCheck(f, PASS, f"{need}; you studied {p.field_of_study}.")
+        broader = next((a for a in p.field_ancestors if _norm(a) in wanted), None)
+        if broader:  # SUBFIELD_OF: an IT student matches an ICT rule
+            return RuleCheck(f, PASS, f"{need}; you studied {p.field_of_study}, which counts as {broader}.")
+        return RuleCheck(f, FAIL, f"{need}; you studied {p.field_of_study}.")
 
     if f == "qualification":
-        need = f"Needs at least a {v}"
+        name = NQF_TO_NAME.get(v, v) if isinstance(v, int) else v
+        need = f"Needs at least a {name} (NQF {NQF.get(name, '?')})"
         if p.qualification_level is None:
             return _unknown(f, need, "qualification")
-        ok = QUALIFICATION_LEVELS.index(p.qualification_level) >= QUALIFICATION_LEVELS.index(v)
+        ok = NQF[p.qualification_level] >= NQF[name]
         return RuleCheck(f, PASS if ok else FAIL, f"{need}; you have a {p.qualification_level}.")
 
     if f == "min_average":
@@ -175,6 +186,12 @@ def check_rule(rule: RuleData, p: ProfileData, today: date) -> RuleCheck:
         ok = not p.been_on_graduate_programme
         return RuleCheck(f, PASS if ok else FAIL, need + ("." if ok else "; you have been on one."))
 
+    if f == "skill":
+        ok = _norm(v) in {_norm(x) for x in p.skills}
+        return RuleCheck(f, PASS if ok else FAIL,
+                         f"Needs the {v} skill" + ("; your certificates cover it." if ok
+                                                   else "; a certificate that teaches it would unlock this."))
+
     if f == "certificate":
         ok = _norm(v) in {_norm(c) for c in p.certificates}
         return RuleCheck(f, PASS if ok else FAIL,
@@ -221,5 +238,6 @@ def evaluate(opp: OpportunityData, profile: ProfileData, docs: list[DocumentData
     return Evaluation(opp.id, result, checks, doc_checks, readiness)
 
 
-def with_certificate(profile: ProfileData, certificate: str) -> ProfileData:
-    return replace(profile, certificates=(*profile.certificates, certificate))
+def with_certificate(profile: ProfileData, certificate: str, skills: tuple[str, ...] = ()) -> ProfileData:
+    """The profile as it would be after earning a certificate (and the skills it TEACHES)."""
+    return replace(profile, certificates=(*profile.certificates, certificate), skills=(*profile.skills, *skills))

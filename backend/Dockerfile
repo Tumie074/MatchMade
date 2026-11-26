@@ -1,9 +1,11 @@
+# Built from the repo root (see compose.yaml), so the SQL migrations and Cypher files are included.
 FROM python:3.12.8-slim
-WORKDIR /app
-COPY requirements.txt .
+WORKDIR /srv/backend
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app ./app
-COPY data ./data
+COPY backend/app ./app
+COPY backend/data ./data
+COPY database /srv/database
 RUN useradd --create-home appuser
 USER appuser
 EXPOSE 8000

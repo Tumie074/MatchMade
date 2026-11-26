@@ -3,9 +3,6 @@
 from conftest import new_youth
 
 
-SCAM_ID = 14  # "Data Capturer, start Monday": asks for a fee, so it's blocked
-
-
 def slugs(items):
     return {m["opportunity"]["title"] for m in items}
 
@@ -71,7 +68,7 @@ def test_reasons_and_readiness(client, thandi):
     assert all(r["status"] == "pass" for r in grad["reasons"])
     # 6 rules pass, 2 of 3 documents ready (ID copy is from June): 8 / 9.
     assert grad["readiness_pct"] == 89
-    id_doc = next(d for d in grad["documents"] if d["document_type"] == "certified_id")
+    id_doc = next(d for d in grad["documents"] if d["document_type"] == "certified_id_copy")
     assert not id_doc["ready"] and "recertified" in id_doc["reason"]
     # This learnership accepts copies up to 6 months old, so the same ID is fine there.
     learn = next(m for m in body["qualify"] if m["opportunity"]["title"] == "Systems Support Learnership")
@@ -114,20 +111,23 @@ def test_check_needed_when_profile_is_incomplete(client):
     assert slugs(body["qualify"]) == {"Data Analysis Basics (6 weeks, online)"}
 
 
-def test_opportunity_detail_hides_unavailable(client, thandi):
+def test_opportunity_detail_hides_unavailable(client, thandi, find_opp):
     body = client.get("/me/matches", headers=thandi).json()
     opp_id = body["qualify"][0]["opportunity"]["id"]
     assert client.get(f"/opportunities/{opp_id}", headers=thandi).json()["result"] == "yes"
-    assert client.get(f"/opportunities/{SCAM_ID}", headers=thandi).status_code == 404
+    assert client.get(f"/opportunities/{find_opp('quickjobs-scam')}", headers=thandi).status_code == 404
 
 
 # ---------- Unlock ----------
 
 def test_unlock_ranking_and_it_really_unlocks(client, thandi):
     steps = client.get("/me/unlock", headers=thandi).json()
-    assert [(s["name"], s["opens"]) for s in steps] == [("Cloud Fundamentals", 2), ("SQL for Data Analysis", 1)]
+    # Free before paid when they open the same number of doors (BR-07).
+    assert [(s["name"], s["opens"]) for s in steps] == [
+        ("Cloud Fundamentals", 2), ("SQL for Data Analysis", 1), ("Data Analytics Basics", 1)]
+    assert steps[1]["skills"] == ["SQL"] and steps[2]["cost_zar"] == 500
     graph = client.get("/me/unlock/graph", headers=thandi).json()
-    assert graph["nodes"][0]["id"] == "you" and len(graph["edges"]) == 5
+    assert graph["nodes"][0]["id"] == "you" and len(graph["edges"]) == 7
 
     profile = client.get("/me/profile", headers=thandi).json()
     profile["certificates"] = ["Cloud Fundamentals"]
@@ -167,7 +167,7 @@ def test_three_reports_hide_a_listing(client, thandi, admin):
     assert client.post(f"/admin/listings/{opp_id}/decision", json={"action": "publish"}, headers=admin).status_code == 200
 
 
-def test_admin_rules(client, thandi, admin):
+def test_admin_rules(client, thandi, admin, find_opp):
     assert client.get("/admin/review-queue", headers=thandi).status_code == 403
     queue = client.get("/admin/review-queue", headers=admin).json()
     bursary = next(q for q in queue if q["opportunity"]["title"] == "Postgraduate ICT Bursary 2027")
@@ -176,7 +176,67 @@ def test_admin_rules(client, thandi, admin):
     # Not verified on the official source yet, so it can't be published (BR-09).
     assert client.post(f"/admin/listings/{opp_id}/decision", json={"action": "publish"}, headers=admin).status_code == 422
     # The fee-asking listing can never be published (BR-08).
-    assert client.post(f"/admin/listings/{SCAM_ID}/decision", json={"action": "publish"},
+    assert client.post(f"/admin/listings/{find_opp('quickjobs-scam')}/decision", json={"action": "publish"},
                        headers=admin).status_code == 422
     assert client.post(f"/admin/listings/{opp_id}/decision", json={"action": "block"},
                        headers=admin).json()["id"] == opp_id
+
+
+# ---------- Thami's knowledge model ----------
+
+def test_it_student_matches_an_ict_rule(client, thandi):
+    body = client.get("/me/matches", headers=thandi).json()
+    northgate = next(m for m in body["near_misses"] if m["opportunity"]["title"] == "Data Analyst Internship")
+    field = next(r for r in northgate["reasons"] if r["field"] == "field_of_study")
+    assert field["status"] == "pass" and "counts as ICT" in field["reason"]
+
+
+def test_area_gives_the_province(client):
+    h = new_youth(client)
+    client.put("/me/profile", json={"area": "Soweto", "qualification_level": "matric",
+                                    "employment_status": "unemployed", "birth_year": 2003}, headers=h)
+    body = client.get("/me/matches", headers=h).json()
+    learn = next(m for m in body["qualify"] if m["opportunity"]["title"] == "Systems Support Learnership")
+    assert any("Gauteng" in r["reason"] and r["status"] == "pass" for r in learn["reasons"])
+
+
+def test_skill_from_a_certificate_unlocks_a_learnership(client, thandi):
+    profile = client.get("/me/profile", headers=thandi).json()
+    profile["certificates"] = ["Data Analytics Basics"]  # teaches SQL
+    client.put("/me/profile", json=profile, headers=thandi)
+    body = client.get("/me/matches", headers=thandi).json()
+    assert "Business Intelligence Learnership" in {m["opportunity"]["title"] for m in body["qualify"]}
+
+
+def test_qualification_is_stored_as_nqf_but_shown_as_a_name(client, thandi):
+    assert client.get("/me/profile", headers=thandi).json()["qualification_level"] == "degree"
+
+
+def test_popia_delete_keeps_only_anonymous_proof(client, session_factory):
+    from sqlalchemy import select
+
+    from app.models import ConsentRecord, User
+
+    h = new_youth(client, "lerato@example.com")
+    client.put("/me/profile", json={"province": "Gauteng"}, headers=h)
+    me = client.get("/me", headers=h).json()
+    assert client.delete("/me", headers=h).status_code == 204
+    with session_factory() as db:
+        user = db.get(User, __import__("uuid").UUID(me["id"]))
+        assert user.email is None and user.password_hash is None and user.deleted_at is not None
+        consent = db.scalar(select(ConsentRecord).where(ConsentRecord.user_id == user.id))
+        assert consent.revoked_at is not None
+    assert client.post("/auth/login", data={"username": "lerato@example.com",
+                                            "password": "a-good-password"}).status_code == 401
+
+
+def test_reminders_are_stored_for_the_push_job(client, thandi, session_factory):
+    from sqlalchemy import select
+
+    from app.models import Reminder
+
+    opp = client.get("/me/matches?type=learnership", headers=thandi).json()["qualify"][0]["opportunity"]
+    client.post(f"/me/saved/{opp['id']}", headers=thandi)
+    with session_factory() as db:
+        offsets = sorted(r.offset_days for r in db.scalars(select(Reminder)))
+    assert offsets == [1, 3, 7]

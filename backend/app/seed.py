@@ -1,7 +1,9 @@
 """Load the fictional demo data:  python -m app.seed   (from backend/)
 
-Creates tables, the admin account from ADMIN_EMAIL / ADMIN_PASSWORD, the demo listings,
-the Unlock graph and a demo user (Thandi). Safe to run twice: existing rows are skipped.
+Works on SQLite and PostgreSQL. Creates reference data (fields of study, areas, skills,
+certificates), the demo listings with their advert versions and rules, the admin account
+(ADMIN_EMAIL / ADMIN_PASSWORD) and a demo user, Thandi. Live listings get a graph outbox event,
+so `python -m app.graph_sync` copies them into Neo4j. Safe to run twice.
 """
 
 from __future__ import annotations
@@ -14,74 +16,100 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
-from .db import Base, SessionLocal, engine
-from .models import Document, Edge, Node, Opportunity, Profile, RequiredDocument, Rule, User
+from .db import SessionLocal, engine, prepare_database
+from .engine.matching import NQF
+from .models import (
+    AdvertVersion,
+    Area,
+    Certificate,
+    ConsentRecord,
+    Document,
+    FieldOfStudy,
+    Opportunity,
+    Profile,
+    RequiredDocument,
+    Rule,
+    Skill,
+    User,
+)
 from .security import hash_password
+from .services import enqueue_graph_event
 
 DEMO_FILE = Path(__file__).resolve().parent.parent / "data" / "demo_data.json"
 
 
-def _node(db: Session, type_: str, name: str, **extra) -> Node:
-    node = db.scalar(select(Node).where(Node.name == name))
-    if node is None:
-        node = Node(type=type_, name=name, **extra)
-        db.add(node)
-        db.flush()
-    return node
+def _d(value: str | None) -> date | None:
+    return date.fromisoformat(value) if value else None
 
 
 def seed(db: Session, with_users: bool = True) -> None:
     data = json.loads(DEMO_FILE.read_text(encoding="utf-8"))
 
+    for f in data["fields_of_study"]:  # parents are listed before children
+        if db.get(FieldOfStudy, f["code"]) is None:
+            db.add(FieldOfStudy(code=f["code"], name=f["name"], parent_code=f["parent"]))
+            db.flush()
+    for a in data["areas"]:
+        if db.get(Area, a["code"]) is None:
+            db.add(Area(**a))
+    for s in data["skills"]:
+        if db.get(Skill, s["code"]) is None:
+            db.add(Skill(**s))
     for c in data["certificates"]:
-        _node(db, "certificate", c["name"], cost_zar=c["cost_zar"], duration_weeks=c["duration_weeks"],
-              url=c.get("url"))
+        if db.scalar(select(Certificate).where(Certificate.name == c["name"])) is None:
+            db.add(Certificate(name=c["name"], provider=c.get("provider"), cost_zar=c["cost_zar"],
+                               is_free=c["cost_zar"] == 0, duration_hours=c.get("duration_hours"),
+                               url=c.get("url"), skills=c.get("skills", [])))
+    db.flush()
 
     for o in data["opportunities"]:
         if db.scalar(select(Opportunity).where(Opportunity.slug == o["slug"])):
             continue
         opp = Opportunity(
             slug=o["slug"], type=o["type"], title=o["title"], organisation=o["organisation"],
-            province=o.get("province"), official_url=o.get("official_url"),
-            closes_on=date.fromisoformat(o["closes_on"]),
-            verified_on=date.fromisoformat(o["verified_on"]) if o.get("verified_on") else None,
-            status=o["status"], asks_for_fee=o.get("asks_for_fee", False),
-            starts_on=date.fromisoformat(o["starts_on"]) if o.get("starts_on") else None,
-            ends_on=date.fromisoformat(o["ends_on"]) if o.get("ends_on") else None,
-            mode=o.get("mode"), cost_zar=o.get("cost_zar", 0),
+            province=o.get("province"), official_url=o.get("official_url"), closes_on=_d(o.get("closes_on")),
+            verified_on=_d(o.get("verified_on")), status=o["status"], asks_for_fee=o.get("asks_for_fee", False),
+            starts_on=_d(o.get("starts_on")), ends_on=_d(o.get("ends_on")), mode=o.get("mode"),
+            cost_zar=o.get("cost_zar", 0), current_advert_version=1,
         )
-        opp.rules = [Rule(field=r["field"], operator=r["operator"], value=r["value"],
-                          confidence=r.get("confidence", 1.0)) for r in o["rules"]]
-        opp.required_documents = [RequiredDocument(document_type=d["document_type"],
-                                                   max_age_days=d.get("max_age_days")) for d in o["required_documents"]]
         db.add(opp)
         db.flush()
-        # Graph: certificate --opens--> opportunity (the graph proposes Unlock candidates).
-        opp_node = _node(db, "opportunity", f"opportunity:{opp.slug}")
-        for r in o["rules"]:
-            if r["field"] == "certificate":
-                cert = _node(db, "certificate", r["value"])
-                db.add(Edge(from_id=cert.id, to_id=opp_node.id, type="opens"))
+        version = AdvertVersion(opportunity_id=opp.id, version=1, advert_text=o.get("advert_text", ""),
+                                verified_on=opp.verified_on)
+        version.rules = [Rule(kind=r["field"], operator=r["operator"], value=r["value"],
+                              confidence=r.get("confidence", 1.0), reviewed=r.get("confidence", 1.0) >= 0.8)
+                         for r in o["rules"]]
+        version.required_documents = [RequiredDocument(document_type=d["document_type"],
+                                                       max_age_days=d.get("max_age_days"))
+                                      for d in o["required_documents"]]
+        db.add(version)
+        if opp.status == "live":
+            enqueue_graph_event(db, opp, "published")
 
     if with_users:
         s = get_settings()
-        if not db.scalar(select(User).where(User.email == s.admin_email)):
+        if s.admin_password in ("", "change-me-admin"):
+            print("No admin created: set ADMIN_PASSWORD in .env, then run `python -m app.seed` again.")
+        elif not db.scalar(select(User).where(User.email == s.admin_email)):
             db.add(User(email=s.admin_email, password_hash=hash_password(s.admin_password), role="admin"))
         demo = data["demo_youth"]
         if not db.scalar(select(User).where(User.email == demo["email"])):
+            now = datetime.now(timezone.utc)
             user = User(email=demo["email"], password_hash=hash_password(demo["password"]), role="youth",
-                        consent_given_at=datetime.now(timezone.utc))
+                        consent_given_at=now)
             db.add(user)
             db.flush()
-            db.add(Profile(user_id=user.id, **demo["profile"]))
+            db.add(ConsentRecord(user_id=user.id, purpose="popia_processing", policy_version=s.privacy_policy_version))
+            profile = dict(demo["profile"])
+            profile["qualification_level"] = NQF[profile["qualification_level"]]
+            db.add(Profile(user_id=user.id, **profile))
             for d in demo["documents"]:
-                db.add(Document(user_id=user.id, type=d["type"],
-                                certified_on=date.fromisoformat(d["certified_on"]) if d.get("certified_on") else None))
+                db.add(Document(user_id=user.id, type=d["type"], certified_on=_d(d.get("certified_on"))))
     db.commit()
 
 
 if __name__ == "__main__":
-    Base.metadata.create_all(engine)
+    prepare_database(engine)
     with SessionLocal() as session:
         seed(session)
     print("Demo data loaded. Sign in at /docs as thandi@demo.matchmade.local / thandi-demo-2026")

@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
+import uuid
+
 import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -22,7 +24,9 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
-def verify_password(password: str, password_hash: str) -> bool:
+def verify_password(password: str, password_hash: str | None) -> bool:
+    if not password_hash:
+        return False
     try:
         return bcrypt.checkpw(password.encode(), password_hash.encode())
     except ValueError:
@@ -41,10 +45,10 @@ def current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_
                                  headers={"WWW-Authenticate": "Bearer"})
     try:
         payload = jwt.decode(token, s.jwt_secret, algorithms=[s.jwt_algorithm])
-        user = db.get(User, int(payload["sub"]))
+        user = db.get(User, uuid.UUID(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorised from None
-    if user is None:
+    if user is None or user.deleted_at is not None:
         raise unauthorised
     return user
 

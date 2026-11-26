@@ -16,18 +16,20 @@ from .matching import YES, DocumentData, OpportunityData, ProfileData, evaluate,
 class StepCandidate:
     name: str
     cost_zar: int = 0
-    duration_weeks: int | None = None
+    duration_hours: int | None = None
     url: str | None = None
+    skills: tuple[str, ...] = ()  # (:Certificate)-[:TEACHES]->(:Skill)
 
 
 @dataclass
 class RankedStep:
     name: str
     opens: int
-    opportunity_ids: list[int] = field(default_factory=list)
+    opportunity_ids: list = field(default_factory=list)
     cost_zar: int = 0
-    duration_weeks: int | None = None
+    duration_hours: int | None = None
     url: str | None = None
+    skills: list[str] = field(default_factory=list)
 
 
 def rank_steps(profile: ProfileData, opportunities: list[OpportunityData], candidates: list[StepCandidate],
@@ -39,12 +41,13 @@ def rank_steps(profile: ProfileData, opportunities: list[OpportunityData], candi
     for cand in candidates:
         if cand.name.lower() in held:
             continue
-        boosted = with_certificate(profile, cand.name)
+        boosted = with_certificate(profile, cand.name, cand.skills)
         opened = [o.id for o in opportunities
                   if current[o.id] != YES and evaluate(o, boosted, docs, today).result == YES]
         if opened:
-            ranked.append(RankedStep(cand.name, len(opened), opened, cand.cost_zar, cand.duration_weeks, cand.url))
+            ranked.append(RankedStep(cand.name, len(opened), opened, cand.cost_zar, cand.duration_hours, cand.url,
+                                     list(cand.skills)))
 
     # Most doors first, then cheapest (free first), then quickest.
-    ranked.sort(key=lambda s: (-s.opens, s.cost_zar, s.duration_weeks if s.duration_weeks is not None else 999))
+    ranked.sort(key=lambda s: (-s.opens, s.cost_zar, s.duration_hours if s.duration_hours is not None else 10**6))
     return ranked

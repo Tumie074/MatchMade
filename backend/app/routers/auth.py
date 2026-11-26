@@ -29,6 +29,6 @@ def register(body: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
 def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)) -> TokenOut:
     """Sign in with email (as `username`) and password, sent as form data."""
     user = db.scalar(select(User).where(User.email == form.username.lower()))
-    if user is None or not verify_password(form.password, user.password_hash):
+    if user is None or user.deleted_at is not None or not verify_password(form.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
     return TokenOut(access_token=create_access_token(user), role=user.role)

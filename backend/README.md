@@ -1,32 +1,29 @@
-# Match Made back end (v0.2)
+# Match Made back end (v0.3)
 
-FastAPI + SQLAlchemy, following the Technical Specification v0.2. Zero cost: everything runs locally.
+FastAPI + SQLAlchemy on Thami's PostgreSQL schema, with a Neo4j knowledge graph kept in sync.
+Zero cost: everything runs locally. See the root README for Docker and quick-start setup.
 
 ## Run it
 
-**Quick start (SQLite, no Docker):**
+See the [root README](../README.md): Option A (SQLite, no Docker) or Option B (Docker: PostgreSQL,
+Neo4j, API and graph sync). Settings live in the repo-root `.env` (copy `.env.example`).
 
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp ../.env.example .env            # then set JWT_SECRET and ADMIN_PASSWORD
-python -m app.seed                 # fictional demo data
-uvicorn app.main:app --reload
-```
+Useful commands (from `backend/`):
 
-**With PostgreSQL (Docker):** from the repo root, `docker compose up --build`.
-
-Open http://127.0.0.1:8000/docs, click **Authorize**, and sign in as the demo user:
-`thandi@demo.matchmade.local` / `thandi-demo-2026`.
-
-Keep `DEMO_TODAY=2026-11-14` in `.env` so the fictional listings stay open.
+| Command | What it does |
+|---|---|
+| `python -m app.migrate` | Apply `database/postgres` migrations in order (PostgreSQL only; safe to repeat) |
+| `python -m app.seed` | Load the fictional demo data (safe to repeat) |
+| `python -m uvicorn app.main:app --reload` | Start the API at http://127.0.0.1:8000/docs |
+| `python -m app.graph_sync --init --watch` | Set up Neo4j and keep it in sync (needs `NEO4J_URI`) |
+| `python ..\pipeline\extract_rules.py` | Try the AI advert reader (needs Ollama) |
 
 ## Tests
 
 ```bash
-cd backend && pytest        # 31 tests: rule engine, Unlock ranking and every endpoint
+cd backend && python -m pytest     # 42 tests on SQLite
+# The same tests on PostgreSQL with the real migrations:
+TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/matchmade_test python -m pytest
 ```
 
 ## Layout
@@ -35,7 +32,10 @@ cd backend && pytest        # 31 tests: rule engine, Unlock ranking and every en
 |---|---|---|
 | `app/engine/matching.py` | Rule checks: yes / no / check needed, readiness, document age | Tumie, Thoriso |
 | `app/engine/unlock.py` | Unlock ranking (BR-07) | Tumie, Thoriso |
-| `app/models.py` | Database tables | Thami |
+| `app/models.py` | ORM mapping of the SQL schema in `database/postgres/migrations` | Thami |
+| `app/migrate.py` | Applies the SQL migrations | Thami |
+| `app/graph_sync.py` | Outbox worker that mirrors listings into Neo4j | Thami |
+| `app/extraction.py` | AI advert reader (Ollama) | Tumie |
 | `app/schemas.py` | API request and response shapes (the front-end contract) | Everyone |
 | `app/routers/` | Endpoints: `auth`, `me`, `opportunities`, `admin` | Tumie, Thoriso |
 | `app/security.py` | Passwords, JWT, role checks | Tumie |
@@ -79,6 +79,9 @@ price for an event is shown to the user; a fee to *apply* for a job is still blo
 - **BR-08/09:** fee-asking or unverified listings can't be published.
 - **BR-10:** 3 reports hide a listing until an admin reviews it.
 - **BR-12:** closed listings are never shown.
+- **Thami's knowledge model:** an IT student matches an ICT rule (SUBFIELD_OF), an area gives its
+  province (IN_PROVINCE), certificates teach skills (TEACHES), qualifications are stored as NQF levels.
+- **POPIA delete:** personal data is deleted; the account is anonymised and the consent record is kept, revoked.
 - Age uses birth year only, so a borderline age gives *check needed* instead of a guess.
 
 ## The AI advert reader (Ollama)
@@ -92,6 +95,11 @@ price for an event is shown to the user; a fee to *apply* for a job is still blo
 Safeguards: the advert is treated as data, the answer must fit a fixed form, numbers the advert
 doesn't contain get low confidence and go to review, and fee keywords are caught even if the AI
 misses them.
+
+## Schema changes
+
+Never edit an applied migration. Add a new file, e.g. `database/postgres/migrations/003_something.sql`,
+update `app/models.py` to match, and run the tests on PostgreSQL.
 
 ## Next stages
 

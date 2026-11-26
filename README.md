@@ -15,97 +15,121 @@ for work (Stats SA, QLFS Q3 2026). The opportunities that do exist are hard to r
 
 - Eligibility rules are hidden at the bottom of adverts.
 - Closing dates differ between listing sites and official portals.
-- Every advert needs a tailored CV.
+- Every advert needs different documents, and certified copies expire.
 - Listings are scattered, cost data, and some are scams that ask for fees.
 
 ## What Match Made does
 
 | Feature | What it answers |
 |---|---|
-| **Qualify** | "Do I qualify?" A clear yes or no for every rule, with the reason. |
-| **Unlock** | "What's my next step?" The certificate that opens the most opportunities, ranked. |
-| **Verify** | "Is this real?" Dates checked on official portals; listings that ask for money are blocked. |
-| **Readiness** | Which documents are missing or out of date (e.g. certified copies older than 3 months). |
-| **Founder Path** | Funding young founders qualify for, plus short business playbooks. |
+| **Qualify** | "Do I qualify?" Yes, no or check needed, rule by rule, with the reason. |
+| **Unlock** | "What's my next step?" The certificate that opens the most opportunities, free ones first. |
+| **Verify** | "Is this real?" Dates checked on official sources; listings that ask for money are blocked. |
+| **Readiness** | Which documents are missing or too old. |
+| **Not just jobs** | Learnerships, bursaries, internships, funding, hackathons, competitions, courses, volunteering. |
+| **Founder Path** | Funding young founders qualify for. |
 
-The innovation: **everyone else lists opportunities, we read them.** AI turns each advert into
-structured rules (`pipeline/`). Matching is then plain rule checks (`backend/app/matching.py`),
-so every answer is exact and explainable.
+**Everyone else lists opportunities. We read them.** A local AI turns each advert into rules;
+a person reviews them; then plain rule checks decide eligibility, so every answer is explainable.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[Advert text] --> B[Local AI: Ollama<br/>extracts rules]
+    B --> C[Admin review<br/>and date check]
+    C --> D[(PostgreSQL<br/>system of record)]
+    D -- outbox --> E[(Neo4j<br/>knowledge graph)]
+    D --> F[Rule engine<br/>yes / no / check needed]
+    F --> G[API]
+    G --> H[React web app]
+```
+
+- **PostgreSQL** holds users, profiles, listings, advert versions, rules, matches and consent
+  (schema: `database/postgres/migrations`).
+- **Neo4j** is a derived knowledge graph (fields of study, NQF levels, areas, skills,
+  certificates, rules). It is updated from a transactional outbox and never holds personal data.
+- **The AI never decides who qualifies.** It only extracts rules for a person to approve.
 
 ## Repository layout
 
 ```
 matchmade/
-├── backend/        FastAPI app and matching engine (Python)
-│   ├── app/        models.py, matching.py, main.py
-│   ├── data/       demo opportunities (fictional organisations)
-│   └── tests/      pytest tests
-├── pipeline/       AI rule extraction from adverts
-├── whatsapp/       WhatsApp bot (planned)
-├── frontend/       React web app (planned)
-└── docs/           architecture and pitch material
+├── backend/            FastAPI API, rule engine, Unlock, AI advert reader, graph sync
+├── database/
+│   ├── postgres/       SQL migrations (001 core schema, 002 backend alignment)
+│   └── neo4j/cypher/   Graph constraints and reference seed
+├── pipeline/           Try the AI advert reader from the command line
+├── frontend/           React PWA (next)
+├── compose.yaml        PostgreSQL + Neo4j + API + graph sync
+└── docs/
 ```
 
-## Run it locally
+## Run it
 
-You need Python 3.11 or newer.
+### Option A: quick, no Docker (SQLite)
 
-```bash
+Good for development and as a demo backup.
+
+```powershell
+Copy-Item .env.example .env      # set JWT_SECRET, ADMIN_PASSWORD; keep DEMO_TODAY=2026-11-14
 cd backend
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-pytest                            # 7 tests should pass
-uvicorn app.main:app --reload
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m app.seed
+python -m uvicorn app.main:app --reload
 ```
 
-Then open http://127.0.0.1:8000/docs and try `POST /match` with this profile:
+Open http://127.0.0.1:8000/docs, click **Authorize** and sign in as
+`thandi@demo.matchmade.local` / `thandi-demo-2026`.
 
-```json
-{
-  "name": "Thandi",
-  "age": 22,
-  "province": "Gauteng",
-  "qualification": "degree",
-  "field_of_study": "IT",
-  "average": 68,
-  "employment_status": "unemployed",
-  "documents": [
-    {"type": "cv"},
-    {"type": "academic_record"},
-    {"type": "certified_id", "issued": "2026-06-01"}
-  ]
-}
+### Option B: everything (Docker: PostgreSQL, Neo4j, API, graph sync)
+
+Start Docker Desktop, then from the repo root:
+
+```powershell
+Copy-Item .env.example .env      # set the passwords (see the comments in the file)
+docker compose up -d --build
+docker compose ps
 ```
 
-You'll get her eligible matches, near misses with reasons, the top **Unlock** step
-(Azure Fundamentals opens 2 more internships) and the blocked scam listing.
+- API docs: http://localhost:8000/docs
+- Neo4j Browser: http://localhost:7474 (user `neo4j`, your `NEO4J_PASSWORD`).
+  Try `MATCH (o:Opportunity)-[:CURRENT_VERSION]->(v)-[:HAS_RULE]->(r) RETURN o, v, r LIMIT 50`
 
-## Tech stack
+The API applies the migrations and loads the demo data on start; the graph sync then copies
+every live listing into Neo4j. `docker compose down` stops everything and keeps the data;
+`docker compose down -v` deletes the databases.
 
-| Layer | Technology |
-|---|---|
-| App | React progressive web app |
-| Messaging | WhatsApp Business Cloud API; USSD later |
-| Back end | Python (FastAPI) on Microsoft Azure |
-| Data | PostgreSQL; encrypted blob storage |
-| Pipeline | Python collectors and Databricks jobs |
-| AI | LLM for rule extraction, CV tailoring and interview practice |
-| Insights | Power BI |
+### The AI advert reader
+
+Install Ollama, run `ollama pull llama3.2:3b`, then from `backend/`:
+`python ..\pipeline\extract_rules.py`. In the API, an admin uses `POST /admin/extract`.
+
+## Tests
+
+```powershell
+cd backend
+python -m pytest                 # 42 tests on SQLite
+```
+
+GitHub runs them on SQLite and on PostgreSQL 17 for every push.
 
 ## Privacy (POPIA)
 
-Consent first, minimal data, no ID numbers stored, and users can delete everything.
-Never commit real personal information or API keys to this repository. Use `.env` (see `.env.example`).
+Consent first (recorded with the policy version), minimal data, no ID numbers, download and
+delete your data. Deleting an account removes the personal data and keeps only an anonymous,
+revoked consent record as proof. Never commit `.env` or real people's details.
 
 ## Team
 
 | Name | Role |
 |---|---|
-| [Name] | Data and AI |
-| [Name] | Back end |
-| [Name] | Front end |
-| [Name] | Design and UX |
-| [Name] | Research and pitch |
+| Tumie | Back end and product |
+| Thoriso | Back end: matching and Unlock |
+| Thami | Data: PostgreSQL schema and Neo4j knowledge graph |
+| Omphile | Front end |
+| Hlayi | Front end |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how we work together.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [backend/README.md](backend/README.md).

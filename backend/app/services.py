@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .config import get_settings
 from .engine.matching import (
+    NQF_TO_NAME,
     DocRequirement,
     DocumentData,
     Evaluation,
@@ -17,30 +18,83 @@ from .engine.matching import (
     RuleData,
     evaluate,
 )
-from .models import Document, MatchResult, Opportunity, Profile, Report, User
+from .models import (
+    AdvertVersion,
+    Area,
+    Certificate,
+    Document,
+    FieldOfStudy,
+    GraphSyncOutbox,
+    MatchResult,
+    Opportunity,
+    Profile,
+    Report,
+    User,
+)
 from .schemas import DocCheckOut, MatchOut, OpportunitySummary, RuleCheckOut
 
 
-def profile_data(profile: Profile | None) -> ProfileData:
+# ---------- Reference data lookups (mirrors of the Neo4j graph) ----------
+
+def field_ancestors(db: Session, field_name: str | None) -> tuple[str, ...]:
+    """IT -> (ICT, STEM): walk SUBFIELD_OF up the tree."""
+    if not field_name:
+        return ()
+    node = db.scalar(select(FieldOfStudy).where(func.lower(FieldOfStudy.name) == field_name.strip().lower()))
+    names: list[str] = []
+    seen: set[str] = set()
+    while node is not None and node.parent_code and node.parent_code not in seen:
+        seen.add(node.parent_code)
+        node = db.get(FieldOfStudy, node.parent_code)
+        if node is not None:
+            names.append(node.name)
+    return tuple(names)
+
+
+def province_for(db: Session, profile: Profile) -> str | None:
+    """Use the profile's province, or work it out from the area (Area IN_PROVINCE Province)."""
+    if profile.province:
+        return profile.province
+    if profile.area:
+        area = db.scalar(select(Area).where(func.lower(Area.name) == profile.area.strip().lower()))
+        return area.province if area else None
+    return None
+
+
+def skills_for(db: Session, certificate_names: list[str]) -> tuple[str, ...]:
+    """Skills taught by the certificates a user holds (Certificate TEACHES Skill)."""
+    if not certificate_names:
+        return ()
+    lowered = [c.lower() for c in certificate_names]
+    certs = db.scalars(select(Certificate).where(func.lower(Certificate.name).in_(lowered)))
+    return tuple(sorted({s for c in certs for s in (c.skills or [])}))
+
+
+# ---------- Rows to engine data ----------
+
+def profile_data(db: Session, profile: Profile | None) -> ProfileData:
     if profile is None:
         return ProfileData()
+    certs = list(profile.certificates or [])
     return ProfileData(
-        qualification_level=profile.qualification_level,
+        qualification_level=NQF_TO_NAME.get(profile.qualification_level) if profile.qualification_level else None,
         field_of_study=profile.field_of_study,
         average_pct=profile.average_pct,
-        province=profile.province,
+        province=province_for(db, profile),
         birth_year=profile.birth_year,
         employment_status=profile.employment_status,
         experience_months=profile.experience_months,
         been_on_graduate_programme=profile.been_on_graduate_programme,
-        certificates=tuple(profile.certificates or ()),
+        certificates=tuple(certs),
+        skills=skills_for(db, certs),
+        field_ancestors=field_ancestors(db, profile.field_of_study),
     )
 
 
 def opportunity_data(o: Opportunity) -> OpportunityData:
     return OpportunityData(
         id=o.id,
-        rules=tuple(RuleData(r.field, r.operator, r.value, r.id) for r in o.rules),
+        rules=tuple(RuleData(r.kind, r.operator, r.value, r.id) for r in o.rules),
         required_documents=tuple(DocRequirement(d.document_type, d.max_age_days) for d in o.required_documents),
     )
 
@@ -50,14 +104,25 @@ def document_data(docs: list[Document]) -> list[DocumentData]:
 
 
 def visible_opportunities(db: Session, today: date) -> list[Opportunity]:
-    """Only live listings that haven't closed (BR-08, BR-09, BR-12)."""
+    """Only live listings that haven't closed and don't ask for money (BR-08, BR-09, BR-12)."""
     stmt = (
         select(Opportunity)
-        .where(Opportunity.status == "live", Opportunity.closes_on >= today, Opportunity.asks_for_fee.is_(False))
-        .options(selectinload(Opportunity.rules), selectinload(Opportunity.required_documents))
-        .order_by(Opportunity.closes_on)
+        .where(Opportunity.status == "live", Opportunity.asks_for_fee.is_(False),
+               or_(Opportunity.closes_on.is_(None), Opportunity.closes_on >= today))
+        .options(selectinload(Opportunity.current).selectinload(AdvertVersion.rules),
+                 selectinload(Opportunity.current).selectinload(AdvertVersion.required_documents))
+        .order_by(Opportunity.closes_on.is_(None), Opportunity.closes_on)
     )
     return list(db.scalars(stmt))
+
+
+def is_visible(o: Opportunity | None, today: date) -> bool:
+    return (o is not None and o.status == "live" and not o.asks_for_fee
+            and (o.closes_on is None or o.closes_on >= today))
+
+
+def days_left(o: Opportunity, today: date) -> int | None:
+    return (o.closes_on - today).days if o.closes_on else None
 
 
 def to_match_out(o: Opportunity, ev: Evaluation, today: date, saved: bool = False) -> MatchOut:
@@ -68,34 +133,46 @@ def to_match_out(o: Opportunity, ev: Evaluation, today: date, saved: bool = Fals
         missing_profile_fields=ev.missing_fields,
         documents=[DocCheckOut(document_type=d.document_type, ready=d.ready, reason=d.reason) for d in ev.documents],
         readiness_pct=ev.readiness_pct,
-        days_left=(o.closes_on - today).days,
+        days_left=days_left(o, today),
         saved=saved,
     )
 
 
-def evaluate_for_user(user: User, opps: list[Opportunity], today: date) -> list[tuple[Opportunity, Evaluation]]:
-    p = profile_data(user.profile)
+def evaluate_for_user(db: Session, user: User, opps: list[Opportunity],
+                      today: date) -> list[tuple[Opportunity, Evaluation]]:
+    p = profile_data(db, user.profile)
     docs = document_data(user.documents)
     days = get_settings().certified_copy_default_days
     return [(o, evaluate(opportunity_data(o), p, docs, today, days)) for o in opps]
 
 
 def store_matches(db: Session, user: User, results: list[tuple[Opportunity, Evaluation]]) -> None:
-    """Keep a snapshot of each result with the advert version it used (NFR-11)."""
-    existing = {m.opportunity_id: m for m in db.scalars(select(MatchResult).where(MatchResult.user_id == user.id))}
+    """Keep one snapshot per user per advert version (NFR-11)."""
+    existing = {(m.opportunity_id, m.advert_version): m
+                for m in db.scalars(select(MatchResult).where(MatchResult.user_id == user.id))}
     for o, ev in results:
-        row = existing.get(o.id) or MatchResult(user_id=user.id, opportunity_id=o.id)
+        key = (o.id, o.current_advert_version)
+        row = existing.get(key) or MatchResult(user_id=user.id, opportunity_id=o.id,
+                                               advert_version=o.current_advert_version)
         row.result, row.rules_met, row.rules_failed = ev.result, ev.rules_met, ev.rules_failed
-        row.readiness_pct, row.advert_version = ev.readiness_pct, o.advert_version
+        row.readiness_pct = ev.readiness_pct
         db.add(row)
     db.commit()
 
 
-def report_count(db: Session, opportunity_id: int) -> int:
+def report_count(db: Session, opportunity_id) -> int:
     return db.scalar(select(func.count()).select_from(Report).where(Report.opportunity_id == opportunity_id)) or 0
 
 
-def reminder_dates(closes_on: date, today: date) -> list[date]:
-    """7, 3 and 1 days before the closing date, skipping dates already past (BR-11)."""
-    dates = [closes_on - timedelta(days=d) for d in get_settings().reminder_day_list]
-    return [d for d in dates if d >= today]
+def reminder_dates(closes_on: date | None, today: date) -> list[tuple[int, date]]:
+    """(offset, date) for 7, 3 and 1 days before closing, skipping dates already past (BR-11)."""
+    if closes_on is None:
+        return []
+    pairs = [(d, closes_on - timedelta(days=d)) for d in get_settings().reminder_day_list]
+    return [(d, when) for d, when in pairs if when >= today]
+
+
+def enqueue_graph_event(db: Session, opp: Opportunity, event: str) -> None:
+    """Outbox row in the SAME transaction as the listing change; the graph sync applies it to Neo4j."""
+    db.add(GraphSyncOutbox(aggregate_id=opp.id, event_type=f"opportunity.{event}",
+                           payload={"status": opp.status, "version": opp.current_advert_version}))

@@ -75,9 +75,9 @@ def test_readiness_counts_rules_and_documents():
     opp = OpportunityData(
         1,
         (rule("qualification", "gte", "degree"), rule("min_average", "gte", 65)),
-        (DocRequirement("cv"), DocRequirement("certified_id")),
+        (DocRequirement("cv"), DocRequirement("certified_id_copy")),
     )
-    docs = [DocumentData("cv"), DocumentData("certified_id", date(2026, 6, 1))]  # ID copy too old
+    docs = [DocumentData("cv"), DocumentData("certified_id_copy", date(2026, 6, 1))]  # ID copy too old
     ev = evaluate(opp, THANDI, docs, TODAY)
     assert ev.result == YES
     assert ev.readiness_pct == 75  # 2 rules + 1 of 2 documents
@@ -85,9 +85,9 @@ def test_readiness_counts_rules_and_documents():
 
 
 def test_advert_can_set_its_own_document_age():
-    req = DocRequirement("certified_id", max_age_days=180)
+    req = DocRequirement("certified_id_copy", max_age_days=180)
     opp = OpportunityData(1, (), (req,))
-    ev = evaluate(opp, THANDI, [DocumentData("certified_id", date(2026, 6, 1))], TODAY)
+    ev = evaluate(opp, THANDI, [DocumentData("certified_id_copy", date(2026, 6, 1))], TODAY)
     assert ev.readiness_pct == 100
 
 

@@ -14,7 +14,7 @@ FORM = {
     "type": "graduate_programme", "closes_on": "2026-12-15",
     "fields_of_study": ["IT", "Computer Science"], "min_qualification": "degree", "min_average": 60,
     "employment_status": ["unemployed"], "provinces": ["Gauteng"], "min_age": 18, "max_age": 30,
-    "documents": ["cv", "certified_id"], "asks_for_fee": False, "confidence": 0.9,
+    "documents": ["cv", "certified_id_copy"], "asks_for_fee": False, "confidence": 0.9,
 }
 
 
