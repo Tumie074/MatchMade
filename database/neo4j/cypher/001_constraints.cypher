@@ -1,0 +1,14 @@
+CREATE CONSTRAINT opportunity_id IF NOT EXISTS FOR (n:Opportunity) REQUIRE n.id IS UNIQUE;
+CREATE CONSTRAINT advert_version_key IF NOT EXISTS FOR (n:AdvertVersion) REQUIRE (n.opportunity_id, n.version) IS UNIQUE;
+CREATE CONSTRAINT rule_id IF NOT EXISTS FOR (n:Rule) REQUIRE n.id IS UNIQUE;
+CREATE CONSTRAINT organisation_name IF NOT EXISTS FOR (n:Organisation) REQUIRE n.name IS UNIQUE;
+CREATE CONSTRAINT source_url IF NOT EXISTS FOR (n:Source) REQUIRE n.url IS UNIQUE;
+CREATE CONSTRAINT chunk_id IF NOT EXISTS FOR (n:Chunk) REQUIRE n.id IS UNIQUE;
+CREATE CONSTRAINT document_type_code IF NOT EXISTS FOR (n:DocumentType) REQUIRE n.code IS UNIQUE;
+CREATE CONSTRAINT field_code IF NOT EXISTS FOR (n:FieldOfStudy) REQUIRE n.code IS UNIQUE;
+CREATE CONSTRAINT qualification_nqf IF NOT EXISTS FOR (n:QualificationLevel) REQUIRE n.nqf_level IS UNIQUE;
+CREATE CONSTRAINT employment_code IF NOT EXISTS FOR (n:EmploymentStatus) REQUIRE n.code IS UNIQUE;
+CREATE CONSTRAINT area_code IF NOT EXISTS FOR (n:Area) REQUIRE n.code IS UNIQUE;
+CREATE CONSTRAINT province_code IF NOT EXISTS FOR (n:Province) REQUIRE n.code IS UNIQUE;
+CREATE CONSTRAINT skill_code IF NOT EXISTS FOR (n:Skill) REQUIRE n.code IS UNIQUE;
+CREATE CONSTRAINT certificate_id IF NOT EXISTS FOR (n:Certificate) REQUIRE n.id IS UNIQUE;

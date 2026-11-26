@@ -81,6 +81,46 @@ Then open http://127.0.0.1:8000/docs and try `POST /match` with this profile:
 You'll get her eligible matches, near misses with reasons, the top **Unlock** step
 (Azure Fundamentals opens 2 more internships) and the blocked scam listing.
 
+## Set up the data services
+
+The local data layer uses PostgreSQL as its system of record and Neo4j as a derived
+opportunity graph. Start with Docker Desktop running, then in PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env and set distinct, long random database passwords. Update DATABASE_URL
+# to use the same PostgreSQL password.
+docker compose config
+docker compose up -d
+docker compose ps
+```
+
+The database ports are bound to localhost. PostgreSQL is available at
+`localhost:5432`; Neo4j Browser is at `http://localhost:7474` and Bolt at
+`bolt://localhost:7687`. The first PostgreSQL start creates the `citext` extension.
+First-boot scripts run only on an empty data volume; they are not migrations.
+
+Apply the initial relational schema after PostgreSQL is healthy:
+
+```powershell
+Get-Content -Raw database/postgres/migrations/001_core.sql | docker compose exec -T postgres psql -U matchmade_app -d matchmade -v ON_ERROR_STOP=1
+```
+
+Apply graph constraints and the small, illustrative reference catalogue in Neo4j
+Browser by running `database/neo4j/cypher/001_constraints.cypher` and then
+`002_reference_seed.cypher`. `003_smoke_test.cypher` inserts a fictional sample
+listing for manual verification. These graph seed files use Neo4j 5 syntax.
+
+The migration creates the relational tables, versioned adverts, review records,
+match snapshots and transactional graph sync outbox. An application publish must
+update an opportunity and insert its outbox row in the same PostgreSQL transaction.
+The graph is intentionally free of user/profile data. The demo API still reads its
+fictional opportunities from JSON; database-backed API routes and the production
+sync worker are the next integration step.
+
+To stop services and keep data, run `docker compose down`. `docker compose down -v`
+deletes the local databases. Back up any data you need before removing volumes.
+
 ## Tech stack
 
 | Layer | Technology |
