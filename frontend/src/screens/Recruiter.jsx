@@ -1,0 +1,341 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '../api/index.js';
+import { useApp } from '../App.jsx';
+import { buildRules, draftFeedback, extractRules, ruleLabel } from '../api/engine.js';
+import { areaName, FIELDS, LEVELS, levelName, PROVINCES, SKILLS, typeName } from '../api/reference.js';
+import { ErrorBox, fmtDate, Loading, Sheet, toast, useAsync } from '../components/UI.jsx';
+import { LogoMark } from '../components/Geo.jsx';
+import * as Ic from '../components/Icons.jsx';
+
+// Recruiter (partner) portal — built to make hiring quick:
+//  * post any level (graduate, junior, intermediate) by pasting the advert; rules fill themselves in
+//  * see, before posting, how many Match Made candidates already qualify; invite them in one tap
+//  * every applicant arrives pre-screened, with a readiness score
+//  * feedback is required, but drafted for you (one by one, or all remaining at once)
+// Feedback rules: closing an application needs a reason + 40-character message;
+// due within N days of closing; overdue feedback blocks new postings.
+
+const REASONS = ["Didn't meet a requirement", 'Missing or expired documents', 'Position filled', 'Other candidates were a closer fit', 'Did not attend interview'];
+const STATUS = { submitted: ['', 'New'], shortlisted: ['', 'Shortlisted'], interview: ['tag-dark', 'Interview'], unsuccessful: ['tag-no', 'Unsuccessful'], successful: ['tag-yes', 'Offer made'] };
+const MIN = 40;
+
+export default function Recruiter() {
+  const { refreshSession } = useApp();
+  const q = useAsync(() => api.getRecruiterOverview(), []);
+  const [sel, setSel] = useState(null);
+  const [sheet, setSheet] = useState(null); // { mode, app }
+  const [posting, setPosting] = useState(false);
+  const [bulk, setBulk] = useState(false);
+
+  if (q.loading && !q.data) return <div className="page"><Loading /></div>;
+  if (q.error) return <div className="page"><ErrorBox error={q.error} /></div>;
+  const d = q.data;
+  const listing = d.listings.find((l) => l.id === sel) || d.listings[0];
+  const pending = listing.applicants.filter((a) => !a.feedback);
+
+  async function shortlist(a) { await api.setApplicationStatus(a.id, { status: 'shortlisted' }); toast(`${a.applicant.name} shortlisted`); q.reload(); }
+  async function invite() { const r = await api.inviteQualified(listing.id); toast(`Invited ${r.invited} qualified candidates to apply`); q.reload(); }
+
+  return (
+    <div className="page no-nav stack-lg">
+      <header className="row between wrap">
+        <div className="row"><LogoMark /><div><b>Recruiter portal</b><div className="tiny muted">{d.org}</div></div></div>
+        <div className="row">
+          <button className="btn btn-sm btn-primary" onClick={() => setPosting(true)} disabled={!d.can_post} title={d.can_post ? '' : 'Give overdue feedback first'}>+ Post a role</button>
+          <button className="btn btn-sm btn-ghost" onClick={async () => { await api.logout(); refreshSession(); }}>Sign out</button>
+        </div>
+      </header>
+
+      <div className="kv">
+        <div><span className="tiny muted">Pre-screened applicants</span><b>{d.stats.applicants}</b></div>
+        <div><span className="tiny muted">Feedback given</span><b>{d.stats.feedback_given} / {d.stats.applicants}</b></div>
+        <div style={d.stats.overdue ? { background: 'var(--no-bg)', boxShadow: 'none' } : {}}><span className="tiny muted">Overdue</span><b style={{ color: d.stats.overdue ? 'var(--no)' : 'var(--yes)' }}>{d.stats.overdue}</b></div>
+      </div>
+
+      {d.stats.overdue > 0 ? (
+        <div className="error row wrap" role="alert" style={{ gap: 10 }}>
+          <span className="grow"><b>{d.stats.overdue} applicant{d.stats.overdue === 1 ? ' is' : 's are'} waiting for overdue feedback.</b> Posting is locked until you reply — it takes about a minute, we've drafted it for you.</span>
+        </div>
+      ) : (
+        <div className="card-soft small"><Ic.Check size={16} style={{ verticalAlign: -3, color: 'var(--yes)' }} /> All feedback is up to date. Your listings show the “Responds on time” badge.</div>
+      )}
+
+      <div className="chips" role="tablist">
+        {d.listings.map((l) => {
+          const od = l.applicants.filter((a) => a.overdue).length;
+          return <button key={l.id} role="tab" className="chip" aria-pressed={l.id === listing.id} onClick={() => setSel(l.id)}>{l.title} · {levelName(l.level)}{od ? ` · ${od} overdue` : ''}</button>;
+        })}
+      </div>
+
+      <section className="card stack">
+        <div className="row between wrap" style={{ alignItems: 'flex-start' }}>
+          <div>
+            <h2 className="h3">{listing.title}</h2>
+            <div className="small muted">{typeName(listing.type)} · {levelName(listing.level)} · {listing.closed ? `closed ${fmtDate(listing.closes_on)}` : `closes ${fmtDate(listing.closes_on)}`} · feedback due by <b>{fmtDate(listing.feedback_due_on)}</b></div>
+          </div>
+          <span className={`tag ${listing.closed ? 'tag-dark' : 'tag-yes'}`}>{listing.closed ? 'Closed' : 'Open'}</span>
+        </div>
+
+        {!listing.closed && (
+          <div className="card-soft row wrap" style={{ gap: 10 }}>
+            <Ic.User size={20} />
+            <div className="grow small"><b>{listing.pool.qualified} candidates on Match Made already qualify</b> · {listing.pool.one_away} are one requirement away<div className="tiny muted">Anonymous until they apply and choose to share their profile with you.</div></div>
+            {listing.invited ? <span className="tag tag-yes"><Ic.Check size={13} />Invited {listing.invited}</span>
+              : <button className="btn btn-sm btn-primary" disabled={!listing.pool.qualified} onClick={invite}>Invite them to apply</button>}
+          </div>
+        )}
+
+        <div className="row between wrap">
+          <p className="tiny muted" style={{ margin: 0 }}>Every applicant below already meets your rules. Sorted by document readiness.</p>
+          {pending.length > 1 && <button className="btn btn-sm btn-dark" onClick={() => setBulk(true)}><Ic.Chat size={16} />Send feedback to all {pending.length} remaining</button>}
+        </div>
+
+        <div className="admin-grid">
+          {listing.applicants.length === 0 && <div className="empty">No applicants yet.</div>}
+          {[...listing.applicants].sort((x, y) => y.match.readiness - x.match.readiness).map((a) => (
+            <article key={a.id} className="card" style={{ boxShadow: 'inset 0 0 0 1.5px var(--line)' }}>
+              <div className="row">
+                <span className="avatar" style={{ width: 40, height: 40, fontSize: 14 }}>{a.applicant.name[0]}</span>
+                <div className="grow"><b>{a.applicant.name}</b><div className="tiny muted">{areaName(a.applicant.area)} · applied {fmtDate(a.applied_on)}</div></div>
+                <span className={`tag ${STATUS[a.status][0]}`}>{STATUS[a.status][1]}</span>
+              </div>
+              <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
+                <span className="tag tag-yes"><Ic.Check size={13} />{a.match.met}/{a.match.total} rules met</span>
+                <span className="tag">{a.match.readiness}% documents ready</span>
+                {a.overdue && <span className="tag tag-no">Feedback overdue</span>}
+              </div>
+              {a.interview && <div className="small" style={{ marginTop: 8 }}>Interview {fmtDate(a.interview.date)} {a.interview.time} · {a.interview.place}</div>}
+              {a.feedback ? (
+                <div className="feedback" style={{ marginTop: 10 }}><div className="tiny muted">Feedback sent {fmtDate(a.feedback.given_on)}</div><p className="small" style={{ margin: '4px 0 0' }}>{a.feedback.message}</p></div>
+              ) : (
+                <div className="row wrap" style={{ gap: 6, marginTop: 12 }}>
+                  {a.status === 'submitted' && <button className="btn btn-sm btn-ghost" onClick={() => shortlist(a)}>Shortlist</button>}
+                  {a.status !== 'interview' && <button className="btn btn-sm btn-ghost" onClick={() => setSheet({ mode: 'interview', app: a })}><Ic.Cal size={16} />Interview</button>}
+                  <button className="btn btn-sm btn-primary" onClick={() => setSheet({ mode: 'successful', app: a })}>Offer</button>
+                  <button className="btn btn-sm btn-danger" onClick={() => setSheet({ mode: 'unsuccessful', app: a })}>Not successful</button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {posting && <PostSheet onClose={() => setPosting(false)} onDone={(id) => { setPosting(false); setSel(id); q.reload(); }} />}
+      {bulk && <BulkSheet listing={listing} apps={pending} onClose={() => setBulk(false)} onDone={() => { setBulk(false); q.reload(); }} />}
+      {sheet?.mode === 'interview' && <InterviewSheet a={sheet.app} onClose={() => setSheet(null)} onDone={() => { setSheet(null); q.reload(); }} />}
+      {(sheet?.mode === 'unsuccessful' || sheet?.mode === 'successful') && (
+        <FeedbackSheet mode={sheet.mode} a={sheet.app} listing={listing} courses={d.courses} onClose={() => setSheet(null)} onDone={() => { setSheet(null); q.reload(); }} />
+      )}
+    </div>
+  );
+}
+
+// ---------- Post a role: paste advert -> rules fill in -> live candidate count -> post ----------
+const PICK_FIELDS = FIELDS.filter((f) => f.parent);
+const blank = () => {
+  const t = new Date(); t.setDate(t.getDate() + 21);
+  return { title: '', type: 'job', level: 'graduate', min_years: 0, exp_in_field: true, fields: [], min_nqf: '', min_average: '', provinces: [], skills: [], employment: [], closes_on: t.toISOString().slice(0, 10), pay: '', advert: '' };
+};
+
+function PostSheet({ onClose, onDone }) {
+  const [f, setF] = useState(blank);
+  const [pool, setPool] = useState(null);
+  const [filled, setFilled] = useState(false);
+  const [notes, setNotes] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const rules = useMemo(() => buildRules(f), [f]);
+  const tog = (k, v) => setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] });
+
+  useEffect(() => { let on = true; api.previewListing(rules).then((p) => on && setPool(p)); return () => { on = false; }; }, [rules]);
+
+  function fillFromAdvert() {
+    const x = extractRules(f.advert);
+    const lvl = x.min_years == null ? f.level : x.min_years >= 3 ? 'intermediate' : x.min_years >= 1 ? 'junior' : 'graduate';
+    const firstLine = f.advert.split(/[.\n]/)[0];
+    const title = f.title || (firstLine.match(/(?:hiring|for)\s+(?:an?\s+)?([A-Z][\w\s/-]{3,40}?)(?:\s+with|\s+to|,|$)/)?.[1] || '').trim();
+    setF({ ...f, title, level: lvl, min_years: x.min_years ?? f.min_years, fields: x.fields || f.fields, min_nqf: x.min_nqf || f.min_nqf, min_average: x.min_average || f.min_average, provinces: x.provinces || f.provinces, skills: x.skills || f.skills, employment: x.employment || f.employment });
+    setNotes(x.notes); setFilled(true);
+  }
+  async function post() {
+    setBusy(true); setErr(null);
+    try { const r = await api.postListing({ ...f, rules }); toast(`Posted. ${r.pool.qualified} candidates already qualify.`); onDone(r.id); }
+    catch (e) { setErr(e); } finally { setBusy(false); }
+  }
+
+  return (
+    <Sheet open onClose={onClose} label="Post a role">
+      <div className="stack" style={{ maxHeight: '82vh', overflowY: 'auto' }}>
+        <h2 className="h3">Post a role</h2>
+        <label className="field"><span>1. Paste your advert (optional)</span>
+          <textarea className="input" rows={4} value={f.advert} onChange={(e) => { setF({ ...f, advert: e.target.value }); setFilled(false); }} placeholder="e.g. We are hiring an Intermediate Data Engineer with a degree in Computer Science, 3+ years of experience, Python and SQL. Based in Gauteng." />
+        </label>
+        <button className="btn btn-sm btn-ghost" disabled={f.advert.trim().length < 20} onClick={fillFromAdvert}><Ic.Sparkle size={16} />{filled ? 'Filled in — check below' : 'Fill in the rules for me'}</button>
+        {notes.map((n) => <div key={n} className="error">{n}</div>)}
+
+        <div className="small" style={{ fontWeight: 700 }}>2. Check the details</div>
+        <label className="field"><span>Role title</span><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Level</legend>
+          <div className="toggle-grid">{LEVELS.map((l) => <button key={l.code} type="button" className="chip" aria-pressed={f.level === l.code} onClick={() => setF({ ...f, level: l.code, min_years: l.min_years })}>{l.name} · {l.hint}</button>)}</div>
+        </fieldset>
+        <div className="row wrap" style={{ gap: 10 }}>
+          <label className="field grow"><span>Type</span>
+            <select className="select" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{['job', 'internship', 'learnership', 'bursary'].map((t) => <option key={t} value={t}>{typeName(t)}</option>)}</select></label>
+          <label className="field grow"><span>Min. qualification</span>
+            <select className="select" value={f.min_nqf} onChange={(e) => setF({ ...f, min_nqf: e.target.value })}><option value="">Any</option>{[4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>NQF {n}+</option>)}</select></label>
+          <label className="field" style={{ width: 110 }}><span>Min. years</span>
+            <input className="input" type="number" min="0" max="15" value={f.min_years} onChange={(e) => setF({ ...f, min_years: Number(e.target.value) })} /></label>
+        </div>
+        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Fields of study (any of)</legend>
+          <div className="toggle-grid">{PICK_FIELDS.map((x) => <button key={x.code} type="button" className="chip" aria-pressed={f.fields.includes(x.code)} onClick={() => tog('fields', x.code)}>{x.name}</button>)}</div>
+        </fieldset>
+        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Must-have skills</legend>
+          <div className="toggle-grid">{SKILLS.map((x) => <button key={x.code} type="button" className="chip" aria-pressed={f.skills.includes(x.code)} onClick={() => tog('skills', x.code)}>{x.name}</button>)}</div>
+        </fieldset>
+        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Province (leave empty for anywhere / remote)</legend>
+          <div className="toggle-grid">{PROVINCES.map((x) => <button key={x.code} type="button" className="chip" aria-pressed={f.provinces.includes(x.code)} onClick={() => tog('provinces', x.code)}>{x.name}</button>)}</div>
+        </fieldset>
+        <div className="row wrap" style={{ gap: 10 }}>
+          <label className="field grow"><span>Min. average % (optional)</span><input className="input" type="number" min="0" max="100" value={f.min_average} onChange={(e) => setF({ ...f, min_average: e.target.value })} /></label>
+          <label className="field grow"><span>Closing date</span><input className="input" type="date" value={f.closes_on} onChange={(e) => setF({ ...f, closes_on: e.target.value })} /></label>
+          <label className="field grow"><span>Pay (optional)</span><input className="input" value={f.pay} onChange={(e) => setF({ ...f, pay: e.target.value })} placeholder="R25 000 / month" /></label>
+        </div>
+
+        <div className="card-soft">
+          <b className="small">3. Who already qualifies</b>
+          {pool && <>
+            <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--brand)' }}>{pool.qualified} <span className="small muted" style={{ fontWeight: 500 }}>candidates on Match Made</span></div>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {LEVELS.map((l) => <span key={l.code} className="tag">{l.name}: {pool.by_level[l.code]}</span>)}
+              <span className="tag tag-check">{pool.one_away} one requirement away</span>
+            </div>
+            {pool.qualified === 0 && rules.length > 0 && <div className="tiny" style={{ color: 'var(--check)', marginTop: 6 }}>Nobody qualifies yet. Try fewer must-have skills or a wider area.</div>}
+          </>}
+          <div className="tiny muted" style={{ marginTop: 6 }}>{rules.length ? rules.map(ruleLabel).join(' · ') : 'Add at least one requirement.'}</div>
+        </div>
+        {err && <ErrorBox error={err} />}
+        <button className="btn btn-primary btn-block" disabled={busy || !f.title || !rules.length} onClick={post}>{busy ? 'Posting…' : 'Post role'}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------- Bulk feedback: one reason, personal drafts for everyone remaining ----------
+function BulkSheet({ listing, apps, onClose, onDone }) {
+  const [reason, setReason] = useState(listing.closed ? 'Position filled' : 'Other candidates were a closer fit');
+  const [msgs, setMsgs] = useState(() => Object.fromEntries(apps.map((a) => [a.id, draftFeedback(a.applicant ? { ...a.applicant, match: a.match } : a, listing.title, reason)])));
+  const [busy, setBusy] = useState(false);
+  function pick(r) { setReason(r); setMsgs(Object.fromEntries(apps.map((a) => [a.id, draftFeedback({ ...a.applicant, match: a.match }, listing.title, r)]))); }
+  const ok = apps.every((a) => (msgs[a.id] || '').trim().length >= MIN);
+  async function send() {
+    setBusy(true);
+    for (const a of apps) await api.setApplicationStatus(a.id, { status: 'unsuccessful', feedback: { reasons: [reason], message: msgs[a.id].trim(), next_step: null } });
+    toast(`Feedback sent to ${apps.length} applicants`);
+    onDone();
+  }
+  return (
+    <Sheet open onClose={onClose} label="Send feedback to all remaining">
+      <div className="stack" style={{ maxHeight: '82vh', overflowY: 'auto' }}>
+        <h2 className="h3">Feedback to {apps.length} applicants</h2>
+        <p className="small muted" style={{ margin: 0 }}>Pick the main reason. We draft a personal message for each person. Edit any of them, then send.</p>
+        <div className="toggle-grid">{REASONS.filter((r) => r !== REASONS[0]).map((r) => <button key={r} type="button" className="chip" aria-pressed={reason === r} onClick={() => pick(r)}>{r}</button>)}</div>
+        {apps.map((a) => (
+          <label key={a.id} className="field"><span>{a.applicant.name}</span>
+            <textarea className="input" rows={3} value={msgs[a.id]} onChange={(e) => setMsgs({ ...msgs, [a.id]: e.target.value })} />
+          </label>
+        ))}
+        <button className="btn btn-dark btn-block" disabled={!ok || busy} onClick={send}>{busy ? 'Sending…' : `Send ${apps.length} messages`}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function InterviewSheet({ a, onClose, onDone }) {
+  const [f, setF] = useState({ date: '', time: '10:00', place: 'Khanyisa Skills Institute, Braamfontein' });
+  const [err, setErr] = useState(null);
+  async function go() {
+    try { await api.setApplicationStatus(a.id, { status: 'interview', interview: f }); toast(`Invite sent. It's in ${a.applicant.name}'s calendar.`); onDone(); }
+    catch (e) { setErr(e); }
+  }
+  return (
+    <Sheet open onClose={onClose} label="Invite to interview">
+      <div className="stack">
+        <h2 className="h3">Invite {a.applicant.name} to an interview</h2>
+        <div className="row" style={{ gap: 10 }}>
+          <label className="field grow"><span>Date</span><input className="input" type="date" min={new Date().toISOString().slice(0, 10)} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
+          <label className="field" style={{ width: 120 }}><span>Time</span><input className="input" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} /></label>
+        </div>
+        <label className="field"><span>Where (or online link)</span><input className="input" value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></label>
+        <p className="tiny muted" style={{ margin: 0 }}>Added to the applicant's Match Made calendar with a reminder, so fewer no-shows.</p>
+        {err && <ErrorBox error={err} />}
+        <button className="btn btn-primary btn-block" disabled={!f.date} onClick={go}>Send invite</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function FeedbackSheet({ mode, a, listing, courses, onClose, onDone }) {
+  const offer = mode === 'successful';
+  const [reasons, setReasons] = useState(offer ? ['Offer made'] : []);
+  const [rules, setRules] = useState([]);
+  const [message, setMessage] = useState(offer ? `Congratulations, ${a.applicant.name.split(' ')[0]}! We'd like to offer you the ${listing.title}. Please reply to confirm, and bring your certified ID to your first day.` : '');
+  const [drafted, setDrafted] = useState(offer);
+  const [next, setNext] = useState('');
+  const [err, setErr] = useState(null);
+  const unmet = reasons.includes(REASONS[0]);
+  const ok = message.trim().length >= MIN && reasons.length > 0 && (!unmet || rules.length > 0);
+
+  function tog(r) {
+    const list = reasons.includes(r) ? reasons.filter((x) => x !== r) : [...reasons, r];
+    setReasons(list);
+    // Draft the message from the first reason, unless the recruiter already edited it.
+    if ((!message || drafted) && list.length) { setMessage(draftFeedback({ ...a.applicant, match: a.match }, listing.title, list[0])); setDrafted(true); }
+  }
+
+  async function go() {
+    setErr(null);
+    const r = unmet ? [...reasons.filter((x) => x !== REASONS[0]), ...rules.map((x) => `Didn't meet: ${x}`)] : reasons;
+    const course = courses.find((c) => c.id === next);
+    try {
+      await api.setApplicationStatus(a.id, { status: mode, feedback: { reasons: r, message: message.trim(), next_step: course ? { id: course.id, name: course.name, provider: course.provider } : null } });
+      toast(`Feedback sent to ${a.applicant.name}`);
+      onDone();
+    } catch (e) { setErr(e); }
+  }
+
+  return (
+    <Sheet open onClose={onClose} label="Give feedback">
+      <div className="stack" style={{ maxHeight: '78vh', overflowY: 'auto' }}>
+        <h2 className="h3">{offer ? `Make an offer to ${a.applicant.name}` : `Feedback for ${a.applicant.name}`}</h2>
+        <p className="small muted" style={{ margin: 0 }}>{offer ? 'Edit the message if you like, then send.' : 'Pick a reason and we draft the message. Edit it so it is specific and kind — the applicant sees exactly this.'}</p>
+        {!offer && (
+          <div className="toggle-grid">{REASONS.map((r) => <button key={r} type="button" className="chip" aria-pressed={reasons.includes(r)} onClick={() => tog(r)}>{r}</button>)}</div>
+        )}
+        {unmet && (
+          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Which requirement?</legend>
+            <div className="toggle-grid">{listing.rules.map((r) => { const l = ruleLabel(r); return <button key={r.id} type="button" className="chip" aria-pressed={rules.includes(l)} onClick={() => setRules(rules.includes(l) ? rules.filter((x) => x !== l) : [...rules, l])}>{l}</button>; })}</div>
+          </fieldset>
+        )}
+        <label className="field"><span>Message</span>
+          <textarea className="input" rows={5} value={message} onChange={(e) => { setMessage(e.target.value); setDrafted(false); }} placeholder="Pick a reason above to get a draft." />
+          <small style={{ color: message.trim().length >= MIN ? 'var(--yes)' : undefined }}>{message.trim().length} characters (minimum {MIN}){drafted ? ' · drafted for you' : ''}</small>
+        </label>
+        {!offer && (
+          <label className="field"><span>Suggest a course (optional)</span>
+            <select className="select" value={next} onChange={(e) => setNext(e.target.value)}>
+              <option value="">No suggestion</option>
+              {courses.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.provider}</option>)}
+            </select>
+          </label>
+        )}
+        {err && <ErrorBox error={err} />}
+        <button className={`btn btn-block ${offer ? 'btn-primary' : 'btn-dark'}`} disabled={!ok} onClick={go}>{offer ? 'Send offer' : 'Send feedback'}</button>
+      </div>
+    </Sheet>
+  );
+}
