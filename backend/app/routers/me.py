@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, select, update
@@ -21,8 +21,17 @@ from ..models import (
     SavedItem,
     User,
 )
-from ..schemas import ConsentIn, DocumentIn, DocumentOut, ProfileIn, ProfileOut, UserOut
+from ..schemas import (
+    CertificateAddIn,
+    ConsentIn,
+    DocumentIn,
+    DocumentOut,
+    ProfileIn,
+    ProfileOut,
+    UserOut,
+)
 from ..security import consented_youth, current_user, youth_user
+from ..services import evaluate_for_user, store_matches, visible_opportunities
 
 router = APIRouter(tags=["me"])
 
@@ -66,6 +75,35 @@ def put_profile(body: ProfileIn, user: User = Depends(consented_youth), db: Sess
     db.add(profile)
     db.commit()
     db.refresh(profile)
+    return _profile_out(profile)
+
+
+@router.post("/me/certificates", response_model=ProfileOut)
+def add_certificate(
+    body: CertificateAddIn,
+    user: User = Depends(consented_youth),
+    db: Session = Depends(get_db),
+) -> ProfileOut:
+    """Add a completed certificate to the user's profile and recompute matches."""
+    cert = " ".join(body.name.strip().split())
+    if not cert:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Certificate name cannot be blank.")
+
+    profile = user.profile or Profile(user_id=user.id)
+    certs = list(profile.certificates or [])
+    if cert.lower() not in {c.lower() for c in certs}:
+        certs.append(cert)
+    profile.certificates = certs
+    db.add(profile)
+    db.commit()
+    db.refresh(profile)
+    db.refresh(user)
+
+    today = date.today()
+    opps = visible_opportunities(db, today)
+    results = evaluate_for_user(db, user, opps, today)
+    store_matches(db, user, results)
+
     return _profile_out(profile)
 
 
@@ -130,7 +168,7 @@ def delete_document(doc_id: uuid.UUID, user: User = Depends(consented_youth),
                     db: Session = Depends(get_db)) -> Response:
     doc = db.get(Document, doc_id)
     if doc is None or doc.user_id != user.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
     db.delete(doc)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

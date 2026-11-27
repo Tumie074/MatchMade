@@ -53,6 +53,8 @@ class UserOut(BaseModel):
 
 # ---------- Profile ----------
 
+class CertificateAddIn(BaseModel):
+    name: str = Field(min_length=1, max_length=150)
 class ProfileIn(BaseModel):
     qualification_level: Qualification | None = None
     field_of_study: str | None = Field(default=None, max_length=100)
