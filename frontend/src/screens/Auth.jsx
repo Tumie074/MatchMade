@@ -26,7 +26,7 @@ export default function Auth({ mode }) {
     <div className="page no-nav">
       <TopBack title="" />
       <div style={{ position: 'relative' }}>
-        <GeoCorner size={84} style={{ position: 'absolute', right: 0, top: -6 }} />
+        <GeoCorner size={56} style={{ position: 'absolute', right: 0, top: -2 }} />
         <h1 className="display" style={{ fontSize: 30, maxWidth: '75%' }}>{signup ? <>Create your <em>account</em></> : <>Welcome <em>back</em></>}</h1>
       </div>
       <p className="muted">{signup ? 'Step 1 of 3 · then privacy consent and your profile.' : 'Log in to see your matches.'}</p>

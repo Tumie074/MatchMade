@@ -3,6 +3,7 @@ import { api } from './api/index.js';
 import { match, navigate, useRoute } from './router.jsx';
 import { BottomNav, DemoBanner, Loading, OfflineBanner, Toaster } from './components/UI.jsx';
 import Landing from './screens/Landing.jsx';
+import AuthShell from './components/AuthShell.jsx';
 import Auth from './screens/Auth.jsx';
 import Consent from './screens/Consent.jsx';
 import Profile from './screens/Profile.jsx';
@@ -62,6 +63,7 @@ export default function App() {
   useEffect(() => {
     document.getElementById('root')?.classList.toggle('wide', path === '/admin' || path === '/recruiter');
     document.getElementById('root')?.classList.toggle('landing', path === '/');
+    document.getElementById('root')?.classList.toggle('auth', ['/signup', '/login', '/consent', '/profile'].includes(path));
   }, [path]);
 
   if (boot || redirect) return <Loading />;
@@ -90,7 +92,7 @@ export default function App() {
       {path !== '/' && <DemoBanner />}
       <OfflineBanner />
       <main id="main" className={nav && user?.role === 'youth' ? 'with-nav' : ''}>
-        <Suspense fallback={<Loading />}>{screen}</Suspense>
+        <Suspense fallback={<Loading />}>{['/signup', '/login', '/consent', '/profile'].includes(path) ? <AuthShell path={path === '/profile' && profile ? '/profile-edit' : path}>{screen}</AuthShell> : screen}</Suspense>
       </main>
       {nav && user?.role === 'youth' && <BottomNav />}
       <Toaster />
