@@ -1,0 +1,13 @@
+{
+  "name": "Match Made",
+  "short_name": "Match Made",
+  "description": "Stop knocking on closed doors.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f3ff",
+  "theme_color": "#5a4ff3",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
