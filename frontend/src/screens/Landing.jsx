@@ -32,6 +32,13 @@ export default function Landing() {
           <button className="btn btn-sm" style={{ background: 'none', color: 'var(--muted)', textDecoration: 'underline' }} onClick={async () => { await api.resetDemo(); location.reload(); }}>Reset demo data</button>
         </div>
       )}
+      {!DEMO && (
+        <div className="card-soft stack">
+          <b className="small">Hackathon demo · live</b>
+          <button className="btn btn-dark btn-block" onClick={() => demo(api.loginAsThandi)}>Continue as Thandi</button>
+          <p className="tiny muted" style={{ margin: 0 }}>Connected to the Match Made API: real matching, real database. Admins log in with their own account.</p>
+        </div>
+      )}
       {err && <ErrorBox error={err} />}
       <p className="tiny muted center" style={{ margin: 0 }}>We never store South African ID numbers. Match Made never applies on your behalf.</p>
     </div>

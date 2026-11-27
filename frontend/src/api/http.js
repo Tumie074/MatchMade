@@ -1,100 +1,337 @@
-// LIVE-mode client for the FastAPI backend (Frontend overview v0.2, Section 6).
-// - Access token is kept in memory only (never localStorage).
-// - Refresh token is an HttpOnly cookie set by the API; we call /auth/refresh on 401.
+// LIVE-mode client for the Match Made FastAPI backend (backend/, docs/api-cheatsheet.md).
+// It exposes the same functions as mock.js, so the screens work unchanged in both modes.
+// The backend speaks in names ("Information Technology", "Gauteng"); the screens use the codes in
+// reference.js ("it", "GP"). This file translates both ways.
+//
+// - The access token lives in sessionStorage (cleared when the tab closes) so a page refresh during
+//   a demo doesn't sign you out. Refresh tokens arrive in a later backend release.
+// - Path, calendar and reminders come from the backend's Unlock and saved items. Events, application
+//   tracking and the recruiter portal are demo-mode only for now.
+
+import { AREAS, FIELDS, PROVINCES, areaName, fieldName, provinceName } from './reference.js';
 
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-let accessToken = null;
+const TOKEN_KEY = 'mm-token';
+const DEMO_USER = { email: 'thandi@demo.matchmade.local', password: 'thandi-demo-2026' };
 
-async function call(path, { method = 'GET', body, retry = true } = {}) {
-  const res = await fetch(BASE + path, {
-    method,
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 401 && retry && !path.startsWith('/auth/')) {
-    if (await refresh()) return call(path, { method, body, retry: false });
+let accessToken = read();
+function read() { try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; } }
+function keep(t) { accessToken = t; try { t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); } catch { /* storage blocked */ } }
+
+function message(detail, status) {
+  if (Array.isArray(detail)) return detail.map((d) => d.msg || String(d)).join(' ');
+  if (typeof detail === 'string') return detail;
+  return `Request failed (${status})`;
+}
+
+async function call(path, { method = 'GET', body } = {}) {
+  let res;
+  try {
+    res = await fetch(BASE + path, {
+      method,
+      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    const e = new Error("Can't reach the Match Made server. Check your connection."); e.status = 0; throw e;
   }
+  if (res.status === 401 && !path.startsWith('/auth/')) keep(null);
   if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
-    try { const j = await res.json(); msg = j.detail?.toString() || msg; } catch { /* not json */ }
-    const e = new Error(msg); e.status = res.status; throw e;
+    let detail = null;
+    try { detail = (await res.json()).detail; } catch { /* not JSON */ }
+    const e = new Error(message(detail, res.status)); e.status = res.status; throw e;
   }
   return res.status === 204 ? null : res.json();
 }
 
-async function refresh() {
-  try {
-    const r = await fetch(BASE + '/auth/refresh', { method: 'POST', credentials: 'include' });
-    if (!r.ok) return false;
-    accessToken = (await r.json()).access_token;
-    return true;
-  } catch { return false; }
+// ---------- translation tables ----------
+const NQF_NAME = { 4: 'matric', 5: 'certificate', 6: 'diploma', 7: 'degree', 8: 'honours', 9: 'masters', 10: 'doctorate' };
+const NQF_LEVEL = Object.fromEntries(Object.entries(NQF_NAME).map(([n, name]) => [name, Number(n)]));
+const DOC_TO_API = { certified_id: 'certified_id_copy', degree_certificate: 'certificate' };
+const DOC_FROM_API = Object.fromEntries(Object.entries(DOC_TO_API).map(([a, b]) => [b, a]));
+const RULE_STATUS = { pass: 'met', fail: 'not_met', unknown: 'unknown' };
+const MODE = { in_person: 'In person', online: 'Online', hybrid: 'Hybrid' };
+const ORG_TYPE = { job: 'Employer', internship: 'Employer', graduate_programme: 'Employer', learnership: 'Training provider', bursary: 'Bursary fund', funding: 'Funder', hackathon: 'Event organiser', competition: 'Event organiser', short_course: 'Training provider', workshop: 'Event organiser', volunteering: 'Organisation', fellowship: 'Organisation' };
+
+const byName = (list, name) => (name ? list.find((x) => x.name.toLowerCase() === String(name).toLowerCase()) : undefined);
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const uniq = (xs) => [...new Set(xs.filter(Boolean))];
+const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return null; } };
+
+let certificateSkills = []; // skills that come from certificates; never saved back as "self-declared"
+
+function profileFromApi(p) {
+  if (!p) return null;
+  certificateSkills = p.certificate_skills || [];
+  return {
+    name: p.display_name || '',
+    nqf_level: NQF_LEVEL[p.qualification_level] ?? '',
+    qualification_title: p.qualification_title || '',
+    field_of_study_code: byName(FIELDS, p.field_of_study)?.code || '',
+    average_pct: p.average_pct ?? '',
+    province_code: byName(PROVINCES, p.province)?.code || '',
+    area_code: byName(AREAS, p.area)?.code || '',
+    birth_year: p.birth_year ?? '',
+    employment_status: p.employment_status || '',
+    skill_codes: uniq([...(p.skills || []), ...certificateSkills]),
+    interests: p.interests || [],
+    goals: p.goals || [],
+    certificates: p.certificates || [],
+    experience_years: p.experience_months == null ? 0 : Math.min(6, Math.round(p.experience_months / 12)),
+    experience_field_code: '',
+  };
 }
 
-const auth = async (path, body) => {
-  const r = await call(path, { method: 'POST', body });
-  accessToken = r.access_token;
+function profileToApi(p) {
+  const num = (v) => (v === '' || v == null ? null : Number(v));
+  return {
+    display_name: p.name || null,
+    qualification_level: NQF_NAME[Number(p.nqf_level)] || null,
+    qualification_title: p.qualification_title || null,
+    field_of_study: p.field_of_study_code ? fieldName(p.field_of_study_code) : null,
+    average_pct: num(p.average_pct),
+    province: p.province_code ? provinceName(p.province_code) : null,
+    area: p.area_code ? areaName(p.area_code) : null,
+    birth_year: num(p.birth_year),
+    employment_status: p.employment_status || null,
+    skills: (p.skill_codes || []).filter((s) => !certificateSkills.includes(s)),
+    interests: p.interests || [],
+    goals: p.goals || [],
+    experience_months: p.experience_years == null || p.experience_years === '' ? null : Number(p.experience_years) * 12,
+  };
+}
+
+function opportunityFromApi(o) {
+  const mode = MODE[o.mode];
+  const dates = o.starts_on ? `${o.starts_on}${o.ends_on && o.ends_on !== o.starts_on ? ` to ${o.ends_on}` : ''}` : null;
+  return {
+    id: o.id,
+    type: o.type,
+    level: "graduate", // the backend adverts are all entry-level for now
+    title: o.title,
+    org: { name: o.organisation, type: ORG_TYPE[o.type] || 'Organisation' },
+    closes_on: o.closes_on || o.starts_on || todayIso(),
+    verified_on: o.verified_on,
+    official_url: o.official_url,
+    province: o.province,
+    source: { name: host(o.official_url) || 'the official source', trusted: !!o.verified_on },
+    stipend: o.cost_zar > 0 ? `R${o.cost_zar.toLocaleString('en-ZA')} to attend` : mode || 'Details on advert',
+    duration: dates || o.province || 'National',
+    partner_id: null,
+  };
+}
+
+function matchFromApi(m) {
+  const rules = m.reasons.map((r) => ({
+    id: r.rule_id || r.field,
+    kind: r.kind,
+    label: r.label || r.reason,
+    badge: r.badge || r.label || r.field,
+    status: RULE_STATUS[r.status],
+    user_value: r.user_value || '—',
+    evidence_path: r.evidence?.length ? r.evidence : [r.reason],
+  }));
+  const rules_failed = rules.filter((r) => r.status === 'not_met');
+  return {
+    opportunity_id: m.opportunity.id,
+    result: m.result,
+    near_miss: rules_failed.length === 1,
+    rules,
+    rules_met: rules.filter((r) => r.status === 'met'),
+    rules_failed,
+    rules_unknown: rules.filter((r) => r.status === 'unknown'),
+    readiness_pct: m.readiness_pct,
+    checklist: m.documents.map((d) => ({ type: DOC_FROM_API[d.document_type] || d.document_type, max_age_days: d.max_age_days, status: d.status, days_left: d.days_left })),
+    opportunity: opportunityFromApi(m.opportunity),
+    saved: m.saved,
+    applied: false,
+    advert_version: 1,
+    changed_since_saved: false,
+  };
+}
+
+const allMatches = (body) => [...body.qualify, ...body.check_needed, ...body.near_misses];
+
+// ---------- auth & session ----------
+async function signIn(email, password) {
+  const r = await call('/auth/login', { method: 'POST', body: { email, password } });
+  keep(r.access_token);
   return r;
-};
+}
+export async function register({ email, password }) {
+  const r = await call('/auth/register', { method: 'POST', body: { email, password } });
+  keep(r.access_token);
+  return r;
+}
+export const login = ({ email, password }) => signIn(email, password);
+export const loginAsThandi = () => signIn(DEMO_USER.email, DEMO_USER.password);
+export const loginAsAdmin = () => { throw new Error('Log in with the admin email and password from the server’s .env file.'); };
+export const loginAsRecruiter = () => { throw new Error('The recruiter portal runs in demo mode for now.'); };
+export const resetDemo = () => { throw new Error('On the server, run: python -m app.seed --reset --yes'); };
+export async function logout() { await call('/auth/logout', { method: 'POST' }).catch(() => {}); keep(null); }
+export async function session() {
+  if (!accessToken) return null;
+  try {
+    const u = await call('/me');
+    return { user: { id: u.id, email: u.email, role: u.role === 'founder' ? 'youth' : u.role, name: (u.email || '').split('@')[0] } };
+  } catch { keep(null); return null; }
+}
 
-export const register = (b) => auth('/auth/register', b);
-export const login = (b) => auth('/auth/login', b);
-export const loginAsThandi = () => { throw new Error('Demo login is only available in demo mode.'); };
-export const loginAsAdmin = loginAsThandi;
-export const logout = async () => { await call('/auth/logout', { method: 'POST' }).catch(() => {}); accessToken = null; };
-export const session = async () => ((await refresh()) ? call('/me') : null);
-
-export const postConsent = (b) => call('/consent', { method: 'POST', body: b });
+// ---------- consent & profile ----------
+export const postConsent = ({ consent_type, opportunity_id = null }) => call('/consent', { method: 'POST', body: { accept: true, consent_type, opportunity_id } });
 export const getConsent = () => call('/consent');
+export async function getProfile() {
+  try { return profileFromApi(await call('/me/profile')); }
+  catch (e) { if (e.status === 404 || e.status === 403) return null; throw e; }
+}
+export async function putProfile(p) { return profileFromApi(await call('/me/profile', { method: 'PUT', body: profileToApi(p) })); }
 
-export const getProfile = () => call('/me/profile').catch((e) => (e.status === 404 ? null : Promise.reject(e)));
-export const putProfile = (p) => call('/me/profile', { method: 'PUT', body: p });
-
-export const getMatches = () => call('/me/matches');
-export const getOpportunity = (id) => call(`/opportunities/${id}`);
+// ---------- matches & listings ----------
+export async function getMatches() {
+  const body = await call('/me/matches');
+  return allMatches(body).map(matchFromApi).sort((a, b) => a.opportunity.closes_on.localeCompare(b.opportunity.closes_on));
+}
+export async function getOpportunity(id) {
+  const [m, consents] = await Promise.all([call(`/opportunities/${id}`), call('/consent').catch(() => [])]);
+  const base = matchFromApi(m);
+  return {
+    ...base,
+    detail: { ...base.opportunity, advert: m.advert_text || 'The original advert text is not available for this listing.' },
+    version_changes: [],
+    partner_consent: consents.some((c) => c.consent_type === 'partner_share' && c.opportunity_id === id),
+    reported: m.reported,
+    application: null,
+    feedback_stats: null,
+  };
+}
 export const reportOpportunity = (id, reason) => call(`/opportunities/${id}/reports`, { method: 'POST', body: { reason } });
 export const save = (id) => call(`/me/saved/${id}`, { method: 'POST' });
 export const unsave = (id) => call(`/me/saved/${id}`, { method: 'DELETE' });
 
-export const getDocuments = () => call('/me/documents');
-// Two steps: ask the API for a short-lived single-use upload URL, then PUT the file straight to Blob Storage.
-export async function addDocument({ type, file, file_name, certified_on }) {
-  const { upload_url, document_id } = await call('/me/documents', { method: 'POST', body: { type, file_name, certified_on } });
-  if (file) await fetch(upload_url, { method: 'PUT', headers: { 'x-ms-blob-type': 'BlockBlob' }, body: file });
-  return { document_id };
+// ---------- documents (the file itself is stored once the backend's MinIO upload is ready) ----------
+export async function getDocuments() {
+  const docs = await call('/me/documents');
+  return docs.map((d) => ({ id: d.id, type: DOC_FROM_API[d.type] || d.type, file_name: 'Saved', uploaded_on: d.uploaded_at.slice(0, 10), certified_on: d.certified_on }));
+}
+export async function addDocument({ type, certified_on }) {
+  const apiType = DOC_TO_API[type] || type;
+  const existing = (await call('/me/documents')).filter((d) => d.type === apiType);
+  await Promise.all(existing.map((d) => call(`/me/documents/${d.id}`, { method: 'DELETE' })));
+  const d = await call('/me/documents', { method: 'POST', body: { type: apiType, certified_on: certified_on || null } });
+  return { document_id: d.id };
 }
 export const deleteDocument = (id) => call(`/me/documents/${id}`, { method: 'DELETE' });
 
-export const getUnlock = () => call('/me/unlock');
-export const completeCertificate = (id) => call(`/me/certificates/${id}`, { method: 'POST' });
+// ---------- Unlock & my path ----------
+function unlockFromApi(s) {
+  return {
+    certificate: { id: s.name, kind: 'certificate', name: s.name, provider: s.provider || '', is_free: s.cost_zar === 0, cost_zar: s.cost_zar, duration_hours: s.duration_hours, url: s.url || undefined, teaches: s.skills },
+    skills_taught: s.skills,
+    opens: s.opens_listings.map((o) => ({ id: o.id, title: o.title, org: o.organisation, type: o.type, closes_on: o.closes_on })),
+    doors_opened: s.opens,
+  };
+}
+export async function getUnlock() { return (await call('/me/unlock')).map(unlockFromApi); }
+export async function completeCertificate(name) {
+  await call('/me/certificates', { method: 'POST', body: { name } });
+  return getProfile();
+}
+export async function getPath() {
+  const [profile, unlock, body] = await Promise.all([getProfile(), getUnlock(), call('/me/matches')]);
+  const goals = profile?.goals || [];
+  if (!goals.length) return { goals, paths: [], blocked_programmes: [] };
+  const brief = (m) => ({ id: m.opportunity.id, title: m.opportunity.title, org: m.opportunity.organisation, type: m.opportunity.type, closes_on: m.opportunity.closes_on });
+  const open = body.qualify.map(brief);
+  const opened = new Set(unlock.flatMap((u) => u.opens.map((o) => o.id)));
+  return {
+    goals,
+    paths: [{
+      goal: goals[0],
+      total: allMatches(body).length,
+      open,
+      steps: unlock.map((u) => ({ item: u.certificate, opens: u.opens, fixes: u.doors_opened, liked: false })),
+      unreachable: [],
+      after: open.length + opened.size,
+    }],
+    blocked_programmes: [],
+  };
+}
 
+// ---------- calendar (from saved items and their reminders) ----------
+export async function getCalendar() {
+  const saved = await call('/me/saved');
+  const out = [];
+  for (const s of saved) {
+    const o = s.opportunity;
+    if (!o.closes_on) continue;
+    out.push({ id: `c-${o.id}`, date: o.closes_on, kind: 'closing', title: `Closes: ${o.title}`, subtitle: o.organisation, link: `/opp/${o.id}` });
+    for (const d of s.reminder_dates) {
+      const n = Math.round((new Date(o.closes_on) - new Date(d)) / 86400000);
+      out.push({ id: `r-${o.id}-${d}`, date: d, kind: 'reminder', title: `${n} ${n === 1 ? 'day' : 'days'} left: ${o.title}`, subtitle: 'Reminder', link: `/opp/${o.id}` });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+export const getEvents = async () => [];
+export const like = async () => {};
+export const unlike = async () => {};
+
+// ---------- applications & recruiter (demo mode only for now) ----------
+export const getApplications = async () => [];
+export const markApplied = async () => { throw new Error('Application tracking arrives with partner accounts. For now, apply on the official portal.'); };
+export { extractRules } from './engine.js'; // the live API runs the AI extractor; this is a local first pass
+export const previewListing = async () => { throw new Error('The recruiter portal runs in demo mode for now.'); };
+export const inviteQualified = async () => { throw new Error('The recruiter portal runs in demo mode for now.'); };
+export const getRecruiterOverview = async () => { throw new Error('The recruiter portal runs in demo mode for now.'); };
+export const setApplicationStatus = getRecruiterOverview;
+export const postListing = getRecruiterOverview;
+
+// ---------- reminders & privacy ----------
 export const getPrefs = () => call('/me/notification-preferences');
 export const putPrefs = (p) => call('/me/notification-preferences', { method: 'PUT', body: p });
 export const exportData = () => call('/me/export');
-export const deleteMe = () => call('/me', { method: 'DELETE' });
+export async function deleteMe() { await call('/me', { method: 'DELETE' }); keep(null); }
 
-export const getReviewQueue = () => call('/admin/review-queue');
-export const decide = (id, decision, note) => call(`/admin/opportunities/${id}/decisions`, { method: 'POST', body: { decision, note } });
+// ---------- admin: AI suggests, people decide ----------
+function ruleText(r) {
+  const v = r.value;
+  switch (r.field) {
+    case 'field_of_study': return `Field: ${v.join(' or ')}`;
+    case 'qualification': return `At least a ${v}`;
+    case 'min_average': return `Average ${v}% or more`;
+    case 'employment': return `Currently ${v.join(' or ')}`;
+    case 'location': return `Lives in ${v.join(' or ')}`;
+    case 'age_range': return v[0] != null && v[1] != null ? `Aged ${v[0]}–${v[1]}` : v[1] != null ? `Aged ${v[1]} or younger` : `Aged ${v[0]} or older`;
+    case 'max_experience_months': return `At most ${v} months' experience`;
+    case 'no_previous_graduate_programme': return 'Never been on a graduate programme';
+    case 'skill': return `Skill: ${v.replace(/_/g, ' ')}`;
+    case 'certificate': return `Certificate: ${v}`;
+    default: return `${r.field}: ${JSON.stringify(v)}`;
+  }
+}
+const KIND = { field_of_study: 'FIELD', qualification: 'NQF', min_average: 'AVERAGE', employment: 'STATUS', location: 'LOCATION', age_range: 'AGE', max_experience_months: 'EXPERIENCE', no_previous_graduate_programme: 'FIRST TIME', skill: 'SKILL', certificate: 'CERTIFICATE' };
+
+export async function getReviewQueue() {
+  const items = await call('/admin/review-queue');
+  return items.map((q) => ({
+    id: q.opportunity.id,
+    title: q.opportunity.title,
+    org: q.opportunity.organisation,
+    source: host(q.opportunity.official_url) || 'pasted advert',
+    received: (q.received || '').slice(0, 10) || null,
+    report_count: q.report_count,
+    advert: q.advert_text || '',
+    scam_flags: q.scam_flags,
+    extracted: q.rules.map((r) => ({ kind: KIND[r.field] || r.field, text: ruleText(r), confidence: r.confidence, note: null })),
+    reasons: q.reasons,
+  }));
+}
+export function decide(id, decision, note = '') {
+  const action = { approve: 'publish', block: 'block', hide: 'hide', edit: 'edit' }[decision];
+  // Approving here confirms the person checked the advert and closing date on the official source today (BR-09).
+  const body = { action, note: note || null, ...(action === 'publish' ? { verified_on: todayIso() } : {}) };
+  return call(`/admin/listings/${id}/decision`, { method: 'POST', body });
+}
 export const getDecisions = () => call('/admin/decisions');
-
-// ---- My path, events, calendar ----
-export const getPath = () => call('/me/path');
-export const getEvents = () => call('/events');
-export const like = (kind, id) => call(`/me/liked/${kind}s/${id}`, { method: 'POST' });
-export const unlike = (kind, id) => call(`/me/liked/${kind}s/${id}`, { method: 'DELETE' });
-export const getCalendar = () => call('/me/calendar'); // the API can also serve GET /me/calendar.ics for phone subscriptions
-
-// ---- Applications (applicant) ----
-export const getApplications = () => call('/me/applications');
-export const markApplied = (opportunity_id) => call('/me/applications', { method: 'POST', body: { opportunity_id } });
-
-// ---- Recruiter portal (feedback is mandatory; the API must enforce the same rules as mock.js) ----
-export const loginAsRecruiter = loginAsThandi;
-export const resetDemo = async () => {};
-export const getRecruiterOverview = () => call('/recruiter/overview');
-export const setApplicationStatus = (id, body) => call(`/recruiter/applications/${id}/status`, { method: 'POST', body });
-export const postListing = (body) => call('/recruiter/opportunities', { method: 'POST', body });
-export { extractRules } from './engine.js'; // the live API runs the AI extractor; this is a local first pass
-export const previewListing = (rules) => call('/recruiter/pool-preview', { method: 'POST', body: { rules } });
-export const inviteQualified = (id) => call(`/recruiter/opportunities/${id}/invite`, { method: 'POST' });
+/** Paste an advert: the local AI (Ollama) reads it into rules and adds it to the queue as pending. */
+export const extractAdvert = (advert_text, official_url = null) => call('/admin/extract', { method: 'POST', body: { advert_text, official_url } });

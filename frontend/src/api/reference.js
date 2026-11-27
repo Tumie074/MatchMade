@@ -125,7 +125,7 @@ export const skillName = (c) => byCode(SKILLS, c)?.name ?? c;
 export const docName = (c) => byCode(DOC_TYPES, c)?.name ?? c;
 export const statusName = (c) => byCode(STATUSES, c)?.name ?? c;
 export const qualName = (n) => QUALIFICATIONS.find((q) => q.nqf === n)?.name ?? `NQF ${n}`;
-export const typeName = (c) => ({ job: 'Job', learnership: 'Learnership', bursary: 'Bursary', internship: 'Internship', funding: 'Funding' })[c] ?? c;
+export const typeName = (c) => ({ job: 'Job', learnership: 'Learnership', bursary: 'Bursary', internship: 'Internship', funding: 'Funding', graduate_programme: 'Graduate programme', hackathon: 'Hackathon', competition: 'Competition', short_course: 'Short course', workshop: 'Workshop', volunteering: 'Volunteering', fellowship: 'Fellowship' })[c] ?? c;
 
 /** FieldOfStudy SUBFIELD_OF walk: ['cs','ict','stem'] */
 export function fieldPath(code) {

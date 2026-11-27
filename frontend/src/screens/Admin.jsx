@@ -34,6 +34,8 @@ export default function Admin() {
         <button role="tab" className="tab" aria-selected={tab === 'reported'} onClick={() => { setTab('reported'); setSel(null); }}>Hidden by reports<span className="count">{q.data.filter((x) => x.report_count >= 3).length}</span></button>
       </div>
 
+      {api.extractAdvert && <PasteAdvert onDone={(id) => { setTab('new'); setSel(id); q.reload(); }} />}
+
       {!cur && <div className="card empty">All caught up. Nothing waiting for review.</div>}
       {cur && (
         <>
@@ -73,5 +75,44 @@ export default function Admin() {
         </>
       )}
     </div>
+  );
+}
+
+// Live mode: paste an advert and the local AI (Ollama) turns it into rules for a person to review.
+function PasteAdvert({ onDone }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+
+  async function read(e) {
+    e.preventDefault();
+    setBusy(true); setErr(null);
+    try {
+      const r = await api.extractAdvert(text.trim(), url.trim() || null);
+      toast(r.asks_for_fee ? 'Blocked: this advert asks applicants for money' : `AI found ${r.rules.length} rules. Check them, then approve.`);
+      setText(''); setUrl(''); setOpen(false);
+      onDone(r.opportunity.id);
+    } catch (e2) { setErr(e2); } finally { setBusy(false); }
+  }
+
+  if (!open) return <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}><Ic.Doc size={16} />Paste a new advert</button>;
+  return (
+    <form className="card stack" onSubmit={read}>
+      <h2 className="h3">Paste a new advert</h2>
+      <p className="small muted" style={{ margin: 0 }}>The AI reads it into rules. Nothing goes live until a person approves it.</p>
+      <label className="field"><span>Advert text</span>
+        <textarea className="input" rows={7} required minLength={40} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the full advert, including who can apply and the closing date." />
+      </label>
+      <label className="field"><span>Official link (optional)</span>
+        <input className="input" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
+      </label>
+      {err && <ErrorBox error={err} />}
+      <div className="row">
+        <button className="btn btn-primary btn-sm" disabled={busy || text.trim().length < 40}>{busy ? 'Reading… (up to a minute)' : 'Read with AI'}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
+      </div>
+    </form>
   );
 }
