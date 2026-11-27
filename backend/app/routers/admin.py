@@ -39,7 +39,9 @@ def review_queue(_: User = Depends(admin_user), db: Session = Depends(get_db)) -
                       .order_by(Opportunity.closes_on))
     queue: list[ReviewItem] = []
     for o in opps:
-        if o.status in ("blocked", "closed"):
+        if o.status in ("blocked", "closed") and not (o.asks_for_fee and o.status == "blocked" and
+                                                       report_count(db, o.id) == 0 and o.verified_on is None
+                                                       and _undecided(db, o)):
             continue
         low = [r for r in o.rules if r.confidence < threshold and not r.reviewed]
         reports = report_count(db, o.id)
@@ -58,11 +60,30 @@ def review_queue(_: User = Depends(admin_user), db: Session = Depends(get_db)) -
             reasons.append("Asks applicants for money (BR-08).")
         if reports:
             reasons.append(f"Reported by {reports} user(s).")
+        flags = []
+        if o.asks_for_fee:
+            flags.append("Asks applicants to pay money (BR-08): real employers never charge to apply.")
         queue.append(ReviewItem(
             opportunity=OpportunitySummary.model_validate(o), status=o.status, reasons=reasons,
             report_count=reports, low_confidence_rules=[RuleOut.model_validate(r) for r in low],
+            rules=[RuleOut.model_validate(r) for r in o.rules], scam_flags=flags,
+            advert_text=o.current.advert_text if o.current else None, received=o.created_at,
         ))
     return queue
+
+
+def _undecided(db: Session, o: Opportunity) -> bool:
+    """A fee-asking advert blocked automatically stays in the queue until a person confirms it."""
+    return db.scalar(select(ListingDecision.id).where(ListingDecision.opportunity_id == o.id,
+                                                      ListingDecision.admin_id.is_not(None))) is None
+
+
+@router.get("/decisions")
+def list_decisions(_: User = Depends(admin_user), db: Session = Depends(get_db)) -> list[dict]:
+    """The audit trail of listing decisions, newest first."""
+    rows = db.scalars(select(ListingDecision).order_by(ListingDecision.created_at.desc()).limit(200))
+    return [{"id": str(d.id), "opportunity_id": str(d.opportunity_id), "decision": d.decision, "note": d.reason,
+             "by_admin": d.admin_id is not None, "at": d.created_at.isoformat()} for d in rows]
 
 
 @router.post("/listings/{opp_id}/decision", response_model=OpportunitySummary)
@@ -78,6 +99,14 @@ def decide(opp_id: uuid.UUID, body: DecisionIn, admin: User = Depends(admin_user
         opp.verified_on = body.verified_on
         if opp.current:
             opp.current.verified_on = body.verified_on
+    if body.action in ("hide", "edit"):
+        # hide: keep it out of matches; edit: leave it pending while the rules are corrected.
+        if body.action == "hide" and opp.status == "live":
+            opp.status = "hidden"
+            enqueue_graph_event(db, opp, "hidden")
+        db.add(ListingDecision(opportunity_id=opp.id, admin_id=admin.id, decision=body.action, reason=body.note))
+        db.commit()
+        return opp
     if body.action == "publish":
         if opp.asks_for_fee:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,

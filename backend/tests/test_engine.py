@@ -110,3 +110,10 @@ def test_unlock_skips_certificates_already_held():
     steps = rank_steps(p, [OpportunityData(1, (rule("certificate", "has", "AZ-900"),))],
                        [StepCandidate("AZ-900")], [], TODAY)
     assert steps == []
+
+
+def test_field_abbreviations_match():
+    p = ProfileData(field_of_study="Information Technology")
+    assert check_rule(rule("field_of_study", "in", ["IT", "CS"]), p, TODAY).status == "pass"
+    assert check_rule(rule("field_of_study", "in", ["Statistics"]), ProfileData(field_of_study="Maths"),
+                      TODAY).status == "pass"

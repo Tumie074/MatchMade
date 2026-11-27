@@ -1,19 +1,21 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordRequestForm
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import User
-from ..schemas import RegisterIn, TokenOut
+from ..rate_limit import limit_login
+from ..schemas import LoginIn, RegisterIn, TokenOut
 from ..security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
+@router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(limit_login)])
 def register(body: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
     """Create a youth or founder account. Partner and admin accounts are created by admins."""
     email = body.email.lower()
@@ -25,10 +27,40 @@ def register(body: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
     return TokenOut(access_token=create_access_token(user), role=user.role)
 
 
-@router.post("/login", response_model=TokenOut)
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)) -> TokenOut:
-    """Sign in with email (as `username`) and password, sent as form data."""
-    user = db.scalar(select(User).where(User.email == form.username.lower()))
-    if user is None or user.deleted_at is not None or not verify_password(form.password, user.password_hash):
+@router.post(
+    "/login", response_model=TokenOut, dependencies=[Depends(limit_login)],
+    openapi_extra={"requestBody": {"content": {
+        "application/x-www-form-urlencoded": {"schema": {"type": "object", "required": ["username", "password"],
+            "properties": {"username": {"type": "string"}, "password": {"type": "string"}}}},
+        "application/json": {"schema": {"type": "object", "required": ["email", "password"],
+            "properties": {"email": {"type": "string"}, "password": {"type": "string"}}}},
+    }}},
+)
+async def login(request: Request, db: Session = Depends(get_db)) -> TokenOut:
+    """Sign in. The app sends JSON `{email, password}`; the /docs Authorize button sends a form."""
+    try:
+        if "application/json" in request.headers.get("content-type", ""):
+            body = LoginIn.model_validate(await request.json())
+            email, password = body.email, body.password
+        else:
+            form = await request.form()
+            email = str(form.get("username") or form.get("email") or "")
+            password = str(form.get("password") or "")
+    except (ValueError, ValidationError):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Send an email and a password.") from None
+    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    if user is None or user.deleted_at is not None or not verify_password(password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
     return TokenOut(access_token=create_access_token(user), role=user.role)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout() -> Response:
+    """Tokens are short-lived and kept by the app; signing out just forgets them on the device."""
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/refresh")
+def refresh() -> None:
+    """Refresh tokens come in a later release. The app then asks the user to sign in again."""
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Please sign in again.")

@@ -9,7 +9,7 @@ so `python -m app.graph_sync` copies them into Neo4j. Safe to run twice.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import select
@@ -38,11 +38,60 @@ from .services import enqueue_graph_event
 DEMO_FILE = Path(__file__).resolve().parent.parent / "data" / "demo_data.json"
 
 
+# Demo dates are written as if today were 14 November 2026. The seed moves them all by the same
+# number of days, so on any real day the listings are just as "fresh" (nothing closed by accident).
+DEMO_ANCHOR = date(2026, 11, 14)
+_shift = timedelta(0)
+
+
 def _d(value: str | None) -> date | None:
-    return date.fromisoformat(value) if value else None
+    return date.fromisoformat(value) + _shift if value else None
 
 
-def seed(db: Session, with_users: bool = True) -> None:
+DOC_WORDS = {"cv": "your CV", "certified_id_copy": "a certified ID copy", "transcript": "your academic transcript",
+             "business_plan": "a short business plan", "matric_certificate": "a certified matric certificate"}
+
+
+def advert_from(o: dict) -> str:
+    """Write a plain advert for a fictional demo listing from its rules."""
+    parts = [f"{o['organisation']}: {o['title']}."]
+    for r in o["rules"]:
+        f, v = r["field"], r["value"]
+        if f == "field_of_study":
+            parts.append(f"Open to people with a qualification in {', '.join(v)}.")
+        elif f == "qualification":
+            parts.append(f"You need at least a {v}.")
+        elif f == "min_average":
+            parts.append(f"An average of {v}% or above is required.")
+        elif f == "employment":
+            parts.append(f"Applicants must currently be {' or '.join(x.replace('_', ' ') for x in v)}.")
+        elif f == "location":
+            parts.append(f"Only for residents of {', '.join(v)}.")
+        elif f == "age_range":
+            lo, hi = v
+            parts.append(f"Applicants must be aged {lo} to {hi}." if lo and hi else
+                         f"Applicants must be {hi} or younger." if hi else f"Applicants must be {lo} or older.")
+        elif f == "max_experience_months":
+            parts.append(f"No more than {v} months of work experience.")
+        elif f == "no_previous_graduate_programme":
+            parts.append("You may not have been on a graduate programme before.")
+        elif f == "skill":
+            parts.append(f"Basic {v.replace('_', ' ')} skills are required (a short certificate is enough).")
+    docs = [DOC_WORDS.get(d["document_type"], d["document_type"]) for d in o["required_documents"]]
+    if docs:
+        parts.append(f"Attach {', '.join(docs)}.")
+    if o.get("asks_for_fee"):
+        parts.append("Successful applicants must pay a R350 admin fee to secure their place.")
+    if o.get("closes_on"):
+        closes = _d(o["closes_on"])
+        parts.append(f"Closing date: {closes.day} {closes.strftime('%B %Y')}.")
+    return " ".join(parts)
+
+
+def seed(db: Session, with_users: bool = True, today: date | None = None) -> None:
+    """Load the demo. Dates are moved so that `today` (default: the real date) matches 14 Nov 2026."""
+    global _shift
+    _shift = (today or date.today()) - DEMO_ANCHOR
     data = json.loads(DEMO_FILE.read_text(encoding="utf-8"))
 
     for f in data["fields_of_study"]:  # parents are listed before children
@@ -74,7 +123,7 @@ def seed(db: Session, with_users: bool = True) -> None:
         )
         db.add(opp)
         db.flush()
-        version = AdvertVersion(opportunity_id=opp.id, version=1, advert_text=o.get("advert_text", ""),
+        version = AdvertVersion(opportunity_id=opp.id, version=1, advert_text=o.get("advert_text") or advert_from(o),
                                 verified_on=opp.verified_on)
         version.rules = [Rule(kind=r["field"], operator=r["operator"], value=r["value"],
                               confidence=r.get("confidence", 1.0), reviewed=r.get("confidence", 1.0) >= 0.8)
@@ -108,8 +157,34 @@ def seed(db: Session, with_users: bool = True) -> None:
     db.commit()
 
 
-if __name__ == "__main__":
+def reset_database() -> None:
+    """Delete ALL data and rebuild: for demo rehearsals only."""
+    from sqlalchemy import text
+
+    from .db import Base, is_sqlite
+
+    if is_sqlite(str(engine.url)):
+        from . import models  # noqa: F401
+
+        Base.metadata.drop_all(engine)
+    else:
+        with engine.begin() as conn:
+            conn.execute(text("DROP SCHEMA IF EXISTS app CASCADE"))
     prepare_database(engine)
+
+
+if __name__ == "__main__":
+    import sys
+
+    if "--reset" in sys.argv:
+        if "--yes" not in sys.argv:
+            answer = input("This deletes ALL data in the database and reloads the demo. Type yes to continue: ")
+            if answer.strip().lower() != "yes":
+                raise SystemExit("Cancelled.")
+        reset_database()
+        print("Database wiped.")
+    else:
+        prepare_database(engine)
     with SessionLocal() as session:
         seed(session)
     print("Demo data loaded. Sign in at /docs as thandi@demo.matchmade.local / thandi-demo-2026")

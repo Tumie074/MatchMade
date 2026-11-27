@@ -17,23 +17,27 @@ from ..models import (
     Document,
     MatchResult,
     NotificationPreference,
+    Opportunity,
     Profile,
     SavedItem,
     User,
 )
-from ..schemas import ConsentIn, DocumentIn, DocumentOut, ProfileIn, ProfileOut, UserOut
+from ..schemas import ConsentIn, ConsentOut, DocumentIn, DocumentOut, PrefIn, ProfileIn, ProfileOut, UserOut
+from ..services import skills_for
 from ..security import consented_youth, current_user, youth_user
 
 router = APIRouter(tags=["me"])
 
 
-def _profile_out(p: Profile | None) -> ProfileOut:
+def _profile_out(p: Profile | None, db: Session | None = None) -> ProfileOut:
     if p is None:
         return ProfileOut()
     data = {k: getattr(p, k) for k in ProfileIn.model_fields}
+    data = {k: v for k, v in data.items() if v is not None}
     data["qualification_level"] = NQF_TO_NAME.get(p.qualification_level) if p.qualification_level else None
     data["average_pct"] = round(p.average_pct) if p.average_pct is not None else None
-    return ProfileOut(**data, updated_at=p.updated_at)
+    taught = list(skills_for(db, list(p.certificates or []))) if db is not None else []
+    return ProfileOut(**data, updated_at=p.updated_at, certificate_skills=taught)
 
 
 @router.get("/me", response_model=UserOut)
@@ -42,31 +46,84 @@ def me(user: User = Depends(current_user)) -> User:
 
 
 @router.post("/consent", response_model=UserOut)
-def give_consent(_: ConsentIn, user: User = Depends(youth_user), db: Session = Depends(get_db)) -> User:
-    """Record POPIA consent before any profile data is stored (FR-01), with the policy version."""
-    if user.consent_given_at is None:
-        user.consent_given_at = datetime.now(timezone.utc)
-        db.add(ConsentRecord(user_id=user.id, purpose="popia_processing",
-                             policy_version=get_settings().privacy_policy_version))
-        db.commit()
+def give_consent(body: ConsentIn, user: User = Depends(youth_user), db: Session = Depends(get_db)) -> User:
+    """Record consent with the policy version: POPIA processing before any profile data is stored (FR-01),
+    or sharing the profile with the partner behind one listing (BR-13)."""
+    version = get_settings().privacy_policy_version
+    if body.consent_type == "popia":
+        if user.consent_given_at is None:
+            user.consent_given_at = datetime.now(timezone.utc)
+            db.add(ConsentRecord(user_id=user.id, purpose="popia_processing", policy_version=version))
+    else:
+        if user.consent_given_at is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Please give consent before we store your details.")
+        if body.opportunity_id is None or db.get(Opportunity, body.opportunity_id) is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose the listing you're sharing with.")
+        exists = db.scalar(select(ConsentRecord).where(
+            ConsentRecord.user_id == user.id, ConsentRecord.purpose == "partner_share",
+            ConsentRecord.opportunity_id == body.opportunity_id, ConsentRecord.revoked_at.is_(None)))
+        if exists is None:
+            db.add(ConsentRecord(user_id=user.id, purpose="partner_share", opportunity_id=body.opportunity_id,
+                                 policy_version=version))
+    db.commit()
     return user
 
 
+@router.get("/consent", response_model=list[ConsentOut])
+def list_consent(user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[ConsentOut]:
+    """The consents this user has given and not withdrawn."""
+    rows = db.scalars(select(ConsentRecord).where(ConsentRecord.user_id == user.id,
+                                                  ConsentRecord.revoked_at.is_(None)))
+    return [ConsentOut(consent_type="popia" if c.purpose == "popia_processing" else c.purpose,
+                       opportunity_id=c.opportunity_id, consent_given_at=c.granted_at,
+                       policy_version=c.policy_version) for c in rows]
+
+
+@router.get("/me/notification-preferences", response_model=list[PrefIn])
+def get_prefs(user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> list[PrefIn]:
+    """Reminder settings per channel (push, email, calendar file). Defaults: on, 7, 3 and 1 days before."""
+    rows = {r.channel: r for r in db.scalars(select(NotificationPreference)
+                                             .where(NotificationPreference.user_id == user.id))}
+    defaults = {"push": True, "email": True, "ics": False}
+    return [PrefIn(channel=ch, enabled=rows[ch].reminders_enabled if ch in rows else on,
+                   offsets_days=list(rows[ch].offsets_days) if ch in rows else ([7, 3, 1] if ch != "ics" else [1]))
+            for ch, on in defaults.items()]
+
+
+@router.put("/me/notification-preferences", response_model=list[PrefIn])
+def put_prefs(body: list[PrefIn], user: User = Depends(consented_youth),
+              db: Session = Depends(get_db)) -> list[PrefIn]:
+    for pref in body:
+        row = db.scalar(select(NotificationPreference).where(NotificationPreference.user_id == user.id,
+                                                             NotificationPreference.channel == pref.channel))
+        if row is None:
+            row = NotificationPreference(user_id=user.id, channel=pref.channel)
+            db.add(row)
+        row.reminders_enabled = pref.enabled
+        row.offsets_days = sorted({d for d in pref.offsets_days if 0 < d <= 30}, reverse=True)
+    db.commit()
+    return get_prefs(user, db)
+
+
 @router.get("/me/profile", response_model=ProfileOut)
-def get_profile(user: User = Depends(consented_youth)) -> ProfileOut:
-    return _profile_out(user.profile)
+def get_profile(user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> ProfileOut:
+    if user.profile is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No profile yet.")
+    return _profile_out(user.profile, db)
 
 
 @router.put("/me/profile", response_model=ProfileOut)
 def put_profile(body: ProfileIn, user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> ProfileOut:
+    """Save the fields sent; fields left out keep their current value."""
     profile = user.profile or Profile(user_id=user.id)
-    for key, value in body.model_dump().items():
+    for key, value in body.model_dump(exclude_unset=True).items():
         setattr(profile, key, value)
-    profile.qualification_level = NQF[body.qualification_level] if body.qualification_level else None  # stored as NQF
+    if "qualification_level" in body.model_fields_set:  # stored as an NQF level
+        profile.qualification_level = NQF[body.qualification_level] if body.qualification_level else None
     db.add(profile)
     db.commit()
     db.refresh(profile)
-    return _profile_out(profile)
+    return _profile_out(profile, db)
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
@@ -101,7 +158,7 @@ def export_my_data(user: User = Depends(youth_user), db: Session = Depends(get_d
     consents = db.scalars(select(ConsentRecord).where(ConsentRecord.user_id == user.id))
     return {
         "account": UserOut.model_validate(user).model_dump(mode="json"),
-        "profile": _profile_out(user.profile).model_dump(mode="json") if user.profile else None,
+        "profile": _profile_out(user.profile, db).model_dump(mode="json") if user.profile else None,
         "documents": [DocumentOut.model_validate(d).model_dump(mode="json") for d in user.documents],
         "saved": [str(s.opportunity_id) for s in user.saved],
         "consents": [{"purpose": c.purpose, "policy_version": c.policy_version,

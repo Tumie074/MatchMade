@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from .config import get_settings
 from .engine.matching import (
     NQF_TO_NAME,
+    RULE_KIND,
     DocRequirement,
     DocumentData,
     Evaluation,
@@ -76,6 +77,7 @@ def profile_data(db: Session, profile: Profile | None) -> ProfileData:
     if profile is None:
         return ProfileData()
     certs = list(profile.certificates or [])
+    skills = sorted(set(profile.skills or []) | set(skills_for(db, certs)))
     return ProfileData(
         qualification_level=NQF_TO_NAME.get(profile.qualification_level) if profile.qualification_level else None,
         field_of_study=profile.field_of_study,
@@ -86,7 +88,8 @@ def profile_data(db: Session, profile: Profile | None) -> ProfileData:
         experience_months=profile.experience_months,
         been_on_graduate_programme=profile.been_on_graduate_programme,
         certificates=tuple(certs),
-        skills=skills_for(db, certs),
+        skills=tuple(skills),
+        area=profile.area,
         field_ancestors=field_ancestors(db, profile.field_of_study),
     )
 
@@ -129,9 +132,12 @@ def to_match_out(o: Opportunity, ev: Evaluation, today: date, saved: bool = Fals
     return MatchOut(
         opportunity=OpportunitySummary.model_validate(o),
         result=ev.result,
-        reasons=[RuleCheckOut(field=c.field, status=c.status, reason=c.reason) for c in ev.checks],
+        reasons=[RuleCheckOut(field=c.field, kind=RULE_KIND.get(c.field, c.field), status=c.status, reason=c.reason,
+                              rule_id=c.rule_id, label=c.label, badge=c.badge, user_value=c.user_value,
+                              evidence=c.evidence) for c in ev.checks],
         missing_profile_fields=ev.missing_fields,
-        documents=[DocCheckOut(document_type=d.document_type, ready=d.ready, reason=d.reason) for d in ev.documents],
+        documents=[DocCheckOut(document_type=d.document_type, ready=d.ready, reason=d.reason, status=d.status,
+                               max_age_days=d.max_age_days, days_left=d.days_left) for d in ev.documents],
         readiness_pct=ev.readiness_pct,
         days_left=days_left(o, today),
         saved=saved,

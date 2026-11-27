@@ -14,8 +14,9 @@ from ..config import get_settings, today
 from ..db import get_db
 from ..engine.matching import CHECK, FAIL, YES
 from ..engine.unlock import StepCandidate, rank_steps
-from ..models import Certificate, ListingDecision, NotificationPreference, Opportunity, Reminder, Report, SavedItem, User
+from ..models import Certificate, ListingDecision, Profile, NotificationPreference, Opportunity, Reminder, Report, SavedItem, User
 from ..schemas import (
+    CertificateIn,
     GraphEdgeOut,
     GraphNodeOut,
     MatchesOut,
@@ -98,37 +99,72 @@ def my_matches(
     return MatchesOut(qualify=qualify, check_needed=check, near_misses=near, summary=summary)
 
 
+@router.post("/me/certificates", response_model=MatchesOut)
+def add_certificate(body: CertificateIn, user: User = Depends(consented_youth), db: Session = Depends(get_db),
+                    now: date = Depends(today)) -> MatchesOut:
+    """"I've done this": add a certificate and get the new matches back in one call (the Unlock moment)."""
+    name = " ".join(body.name.split())
+    known = db.scalar(select(Certificate).where(Certificate.name.ilike(name)))
+    name = known.name if known else name  # use the official spelling when we know it
+    profile = user.profile or Profile(user_id=user.id)
+    certs = list(profile.certificates or [])
+    if name.lower() not in {c.lower() for c in certs}:
+        profile.certificates = [*certs, name]
+    db.add(profile)
+    db.commit()
+    db.refresh(user)
+    return my_matches(user=user, db=db, now=now)
+
+
+@router.delete("/me/certificates/{name}", response_model=MatchesOut)
+def remove_certificate(name: str, user: User = Depends(consented_youth), db: Session = Depends(get_db),
+                       now: date = Depends(today)) -> MatchesOut:
+    """Undo: remove a certificate and get the matches back."""
+    if user.profile:
+        user.profile.certificates = [c for c in (user.profile.certificates or []) if c.lower() != name.lower()]
+        db.commit()
+        db.refresh(user)
+    return my_matches(user=user, db=db, now=now)
+
+
 @router.get("/opportunities/{opp_id}", response_model=MatchOut)
 def opportunity_detail(opp_id: uuid.UUID, user: User = Depends(consented_youth), db: Session = Depends(get_db),
                        now: date = Depends(today)) -> MatchOut:
     """One opportunity with the rules met and not met, documents and readiness."""
     opp = _get_visible(db, opp_id, now)
     [(o, ev)] = evaluate_for_user(db, user, [opp], now)
-    return to_match_out(o, ev, now, any(s.opportunity_id == o.id for s in user.saved))
+    out = to_match_out(o, ev, now, any(s.opportunity_id == o.id for s in user.saved))
+    out.advert_text = o.current.advert_text if o.current else None
+    out.reported = db.scalar(select(Report.id).where(Report.opportunity_id == o.id,
+                                                     Report.user_id == user.id)) is not None
+    return out
 
 
 def _unlock(db: Session, user: User, now: date):
     opps = visible_opportunities(db, now)
-    candidates = [StepCandidate(c.name, c.cost_zar, c.duration_hours, c.url, tuple(c.skills or ()))
-                  for c in db.scalars(select(Certificate))]
+    certs = list(db.scalars(select(Certificate)))
+    candidates = [StepCandidate(c.name, c.cost_zar, c.duration_hours, c.url, tuple(c.skills or ())) for c in certs]
     steps = rank_steps(profile_data(db, user.profile), [opportunity_data(o) for o in opps], candidates,
                        document_data(user.documents), now)
-    return steps, {o.id: o for o in opps}
+    providers = {c.name: c.provider for c in certs}
+    return steps, {o.id: o for o in opps}, providers
 
 
 @router.get("/me/unlock", response_model=list[UnlockStepOut])
 def my_unlock(user: User = Depends(consented_youth), db: Session = Depends(get_db),
               now: date = Depends(today)) -> list[UnlockStepOut]:
     """Next steps ranked by how many new opportunities they open, then cost, then time (FR-09, BR-07)."""
-    steps, _ = _unlock(db, user, now)
-    return [UnlockStepOut(**s.__dict__) for s in steps]
+    steps, by_id, providers = _unlock(db, user, now)
+    return [UnlockStepOut(**s.__dict__, provider=providers.get(s.name),
+                          opens_listings=[OpportunitySummary.model_validate(by_id[i]) for i in s.opportunity_ids])
+            for s in steps]
 
 
 @router.get("/me/unlock/graph", response_model=UnlockGraphOut)
 def my_unlock_graph(user: User = Depends(consented_youth), db: Session = Depends(get_db),
                     now: date = Depends(today)) -> UnlockGraphOut:
     """You -> next certificates -> the opportunities each one opens (FR-22)."""
-    steps, by_id = _unlock(db, user, now)
+    steps, by_id, _ = _unlock(db, user, now)
     nodes = [GraphNodeOut(id="you", label="You", type="you")]
     edges: list[GraphEdgeOut] = []
     seen: set = set()

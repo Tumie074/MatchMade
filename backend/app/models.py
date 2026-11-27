@@ -35,6 +35,7 @@ from .db import Base
 SCHEMA = "app"
 TextList = JSON().with_variant(ARRAY(Text), "postgresql")
 Json = JSON().with_variant(JSONB, "postgresql")
+IntList = JSON().with_variant(ARRAY(SmallInteger), "postgresql")
 
 
 def now() -> datetime:
@@ -93,6 +94,11 @@ class Profile(Base):
     been_on_graduate_programme: Mapped[bool | None] = mapped_column(Boolean)
     certificates: Mapped[list[str]] = mapped_column(TextList, default=list)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    # 003
+    display_name: Mapped[str | None] = mapped_column(Text)
+    qualification_title: Mapped[str | None] = mapped_column(Text)
+    skills: Mapped[list[str]] = mapped_column(TextList, default=list)
+    goals: Mapped[list[str]] = mapped_column(TextList, default=list)
 
     user: Mapped[User] = relationship(back_populates="profile")
 
@@ -105,6 +111,7 @@ class NotificationPreference(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"))
     channel: Mapped[str] = mapped_column(Text, default="push")
     reminders_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    offsets_days: Mapped[list[int]] = mapped_column(IntList, default=lambda: [7, 3, 1])  # 003
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 

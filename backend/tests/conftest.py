@@ -45,7 +45,7 @@ def session_factory():
     engine = _engine()
     Session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     with Session() as db:
-        seed(db)
+        seed(db, today=TODAY)
     yield Session
     engine.dispose()
 
@@ -59,6 +59,9 @@ def client(session_factory):
         finally:
             db.close()
 
+    from app.rate_limit import login_limiter
+
+    login_limiter.reset()  # every test starts with a clean sign-in counter
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[today] = lambda: TODAY
     with TestClient(app) as c:

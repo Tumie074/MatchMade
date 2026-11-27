@@ -2,124 +2,190 @@
   "_note": "Demo data only. All organisations, listings and certificates are fictional. Use DEMO_TODAY=2026-11-14.",
   "fields_of_study": [
     {
-      "code": "STEM",
+      "code": "stem",
       "name": "STEM",
       "parent": null
     },
     {
-      "code": "ICT",
+      "code": "ict",
       "name": "ICT",
-      "parent": "STEM"
+      "parent": "stem"
     },
     {
-      "code": "IT",
-      "name": "IT",
-      "parent": "ICT"
-    },
-    {
-      "code": "CS",
+      "code": "cs",
       "name": "Computer Science",
-      "parent": "ICT"
+      "parent": "ict"
     },
     {
-      "code": "IS",
+      "code": "it",
+      "name": "Information Technology",
+      "parent": "ict"
+    },
+    {
+      "code": "is",
       "name": "Information Systems",
-      "parent": "ICT"
+      "parent": "ict"
     },
     {
-      "code": "STATS",
-      "name": "Statistics",
-      "parent": "STEM"
+      "code": "data_science",
+      "name": "Data Science",
+      "parent": "ict"
     },
     {
-      "code": "ENG",
+      "code": "maths",
+      "name": "Mathematics & Statistics",
+      "parent": "stem"
+    },
+    {
+      "code": "eng",
       "name": "Engineering",
-      "parent": "STEM"
+      "parent": "stem"
     },
     {
-      "code": "COMM",
+      "code": "eng_elec",
+      "name": "Electrical Engineering",
+      "parent": "eng"
+    },
+    {
+      "code": "eng_civil",
+      "name": "Civil Engineering",
+      "parent": "eng"
+    },
+    {
+      "code": "commerce",
       "name": "Commerce",
       "parent": null
     },
     {
-      "code": "ACC",
+      "code": "accounting",
       "name": "Accounting",
-      "parent": "COMM"
+      "parent": "commerce"
     },
     {
-      "code": "BM",
-      "name": "Business Management",
-      "parent": "COMM"
+      "code": "marketing",
+      "name": "Marketing",
+      "parent": "commerce"
+    },
+    {
+      "code": "humanities",
+      "name": "Humanities",
+      "parent": null
+    },
+    {
+      "code": "education",
+      "name": "Education",
+      "parent": "humanities"
     }
   ],
   "areas": [
     {
-      "code": "MAMELODI",
-      "name": "Mamelodi",
-      "province": "Gauteng"
-    },
-    {
-      "code": "SOWETO",
+      "code": "soweto",
       "name": "Soweto",
       "province": "Gauteng"
     },
     {
-      "code": "JHB",
+      "code": "johannesburg",
       "name": "Johannesburg",
       "province": "Gauteng"
     },
     {
-      "code": "PTA",
-      "name": "Pretoria",
+      "code": "tshwane",
+      "name": "Tshwane",
       "province": "Gauteng"
     },
     {
-      "code": "TEMBISA",
-      "name": "Tembisa",
+      "code": "ekurhuleni",
+      "name": "Ekurhuleni",
       "province": "Gauteng"
     },
     {
-      "code": "POLOKWANE",
-      "name": "Polokwane",
-      "province": "Limpopo"
+      "code": "cape_town",
+      "name": "Cape Town",
+      "province": "Western Cape"
     },
     {
-      "code": "MAHIKENG",
-      "name": "Mahikeng",
-      "province": "North West"
+      "code": "khayelitsha",
+      "name": "Khayelitsha",
+      "province": "Western Cape"
     },
     {
-      "code": "MBOMBELA",
-      "name": "Mbombela",
-      "province": "Mpumalanga"
-    },
-    {
-      "code": "DURBAN",
+      "code": "durban",
       "name": "Durban",
       "province": "KwaZulu-Natal"
     },
     {
-      "code": "CPT",
-      "name": "Cape Town",
-      "province": "Western Cape"
+      "code": "umlazi",
+      "name": "Umlazi",
+      "province": "KwaZulu-Natal"
+    },
+    {
+      "code": "gqeberha",
+      "name": "Gqeberha",
+      "province": "Eastern Cape"
+    },
+    {
+      "code": "mthatha",
+      "name": "Mthatha",
+      "province": "Eastern Cape"
+    },
+    {
+      "code": "bloemfontein",
+      "name": "Bloemfontein",
+      "province": "Free State"
+    },
+    {
+      "code": "polokwane",
+      "name": "Polokwane",
+      "province": "Limpopo"
+    },
+    {
+      "code": "mbombela",
+      "name": "Mbombela",
+      "province": "Mpumalanga"
+    },
+    {
+      "code": "mahikeng",
+      "name": "Mahikeng",
+      "province": "North West"
+    },
+    {
+      "code": "kimberley",
+      "name": "Kimberley",
+      "province": "Northern Cape"
     }
   ],
   "skills": [
     {
-      "code": "CLOUD",
-      "name": "Cloud computing"
+      "code": "python",
+      "name": "Python"
     },
     {
-      "code": "SQL",
+      "code": "sql",
       "name": "SQL"
     },
     {
-      "code": "EXCEL",
-      "name": "Spreadsheets"
+      "code": "excel",
+      "name": "Excel"
     },
     {
-      "code": "PROJECT_MANAGEMENT",
-      "name": "Project management"
+      "code": "cloud_fundamentals",
+      "name": "Cloud fundamentals"
+    },
+    {
+      "code": "cybersecurity_basics",
+      "name": "Cybersecurity basics"
+    },
+    {
+      "code": "networking",
+      "name": "Networking"
+    },
+    {
+      "code": "customer_service",
+      "name": "Customer service"
+    },
+    {
+      "code": "digital_marketing",
+      "name": "Digital marketing"
     }
   ],
   "certificates": [
@@ -129,7 +195,7 @@
       "cost_zar": 0,
       "duration_hours": 20,
       "skills": [
-        "CLOUD"
+        "cloud_fundamentals"
       ]
     },
     {
@@ -138,7 +204,7 @@
       "cost_zar": 0,
       "duration_hours": 15,
       "skills": [
-        "SQL"
+        "sql"
       ]
     },
     {
@@ -147,17 +213,17 @@
       "cost_zar": 500,
       "duration_hours": 40,
       "skills": [
-        "SQL",
-        "EXCEL"
+        "sql",
+        "excel"
       ]
     },
     {
-      "name": "Project Management Basics",
-      "provider": "Ikusasa Enterprise Hub (fictional)",
-      "cost_zar": 1200,
-      "duration_hours": 30,
+      "name": "Python for Beginners",
+      "provider": "Lesedi Digital Academy (fictional)",
+      "cost_zar": 0,
+      "duration_hours": 25,
       "skills": [
-        "PROJECT_MANAGEMENT"
+        "python"
       ]
     }
   ],
@@ -177,7 +243,7 @@
           "field": "field_of_study",
           "operator": "in",
           "value": [
-            "IT",
+            "Information Technology",
             "Computer Science",
             "Information Systems"
           ]
@@ -240,7 +306,7 @@
           "field": "field_of_study",
           "operator": "in",
           "value": [
-            "IT",
+            "Information Technology",
             "Computer Science"
           ]
         },
@@ -262,9 +328,9 @@
           "value": 12
         },
         {
-          "field": "certificate",
+          "field": "skill",
           "operator": "has",
-          "value": "Cloud Fundamentals"
+          "value": "cloud_fundamentals"
         }
       ],
       "required_documents": [
@@ -292,7 +358,7 @@
           "operator": "in",
           "value": [
             "ICT",
-            "Statistics"
+            "Mathematics & Statistics"
           ]
         },
         {
@@ -308,9 +374,9 @@
           ]
         },
         {
-          "field": "certificate",
+          "field": "skill",
           "operator": "has",
-          "value": "Cloud Fundamentals"
+          "value": "cloud_fundamentals"
         }
       ],
       "required_documents": [
@@ -348,7 +414,7 @@
         {
           "field": "skill",
           "operator": "has",
-          "value": "SQL"
+          "value": "sql"
         }
       ],
       "required_documents": [
@@ -463,7 +529,7 @@
           "field": "field_of_study",
           "operator": "in",
           "value": [
-            "IT",
+            "Information Technology",
             "Computer Science"
           ]
         },
@@ -673,10 +739,10 @@
     "password": "thandi-demo-2026",
     "profile": {
       "qualification_level": "degree",
-      "field_of_study": "IT",
+      "field_of_study": "Information Technology",
       "average_pct": 68,
       "province": "Gauteng",
-      "area": "Mamelodi",
+      "area": "Soweto",
       "birth_year": 2004,
       "employment_status": "unemployed",
       "experience_months": 0,
@@ -685,7 +751,14 @@
         "cloud",
         "data"
       ],
-      "certificates": []
+      "certificates": [],
+      "display_name": "Thandi",
+      "qualification_title": "BSc Information Technology",
+      "skills": [],
+      "goals": [
+        "cloud_engineer",
+        "data_analyst"
+      ]
     },
     "documents": [
       {

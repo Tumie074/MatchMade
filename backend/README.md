@@ -14,6 +14,7 @@ Useful commands (from `backend/`):
 |---|---|
 | `python -m app.migrate` | Apply `database/postgres` migrations in order (PostgreSQL only; safe to repeat) |
 | `python -m app.seed` | Load the fictional demo data (safe to repeat) |
+| `python -m app.seed --reset --yes` | Wipe everything and reload the demo (for rehearsals) |
 | `python -m uvicorn app.main:app --reload` | Start the API at http://127.0.0.1:8000/docs |
 | `python -m app.graph_sync --init --watch` | Set up Neo4j and keep it in sync (needs `NEO4J_URI`) |
 | `python ..\pipeline\extract_rules.py` | Try the AI advert reader (needs Ollama) |
@@ -21,7 +22,7 @@ Useful commands (from `backend/`):
 ## Tests
 
 ```bash
-cd backend && python -m pytest     # 42 tests on SQLite
+cd backend && python -m pytest     # 47 tests on SQLite
 # The same tests on PostgreSQL with the real migrations:
 TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/matchmade_test python -m pytest
 ```
@@ -53,6 +54,8 @@ TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/matchmade_test p
 | `DELETE /me` | Delete account and all data | Youth | FR-03 |
 | `GET/POST/DELETE /me/documents` | Document records and certification dates | Youth | FR-08 |
 | `GET /me/matches?type=&province=&closes_before=&mode=&free_only=` | Qualify, check needed, near misses | Youth | FR-04–06 |
+| `POST /me/certificates` | "I've done this": add a certificate, get the new matches back | Youth | FR-09 |
+| `DELETE /me/certificates/{name}` | Undo a certificate | Youth | |
 | `GET /opportunities/{id}` | Rules met and not met, documents, readiness | Youth | FR-07 |
 | `GET /me/unlock` | Ranked next steps | Youth | FR-09, BR-07 |
 | `GET /me/unlock/graph` | Nodes and edges for the graph view | Youth | FR-22 |
@@ -79,6 +82,7 @@ price for an event is shown to the user; a fee to *apply* for a job is still blo
 - **BR-08/09:** fee-asking or unverified listings can't be published.
 - **BR-10:** 3 reports hide a listing until an admin reviews it.
 - **BR-12:** closed listings are never shown.
+- **Sign-in rate limit:** 10 attempts per minute per IP address (`LOGIN_RATE_LIMIT_PER_MINUTE`).
 - **Thami's knowledge model:** an IT student matches an ICT rule (SUBFIELD_OF), an area gives its
   province (IN_PROVINCE), certificates teach skills (TEACHES), qualifications are stored as NQF levels.
 - **POPIA delete:** personal data is deleted; the account is anonymised and the consent record is kept, revoked.

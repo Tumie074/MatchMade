@@ -9,8 +9,13 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
+import os
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from .config import get_settings
 from .db import engine, prepare_database
@@ -53,3 +58,14 @@ app.include_router(admin.router)
 @app.get("/health", tags=["health"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+# The youth app (frontend/, built with `npm run build`) is served at /app, so the whole demo
+# runs from one address: http://127.0.0.1:8000/app/
+FRONTEND_DIST = Path(os.environ.get("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
+if (FRONTEND_DIST / "index.html").exists():
+    app.mount("/app", StaticFiles(directory=FRONTEND_DIST, html=True), name="app")
+
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse("/app/")

@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
 
-Qualification = Literal["matric", "certificate", "diploma", "degree", "honours", "masters"]
+Qualification = Literal["matric", "certificate", "diploma", "degree", "honours", "masters", "doctorate"]
 Employment = Literal["unemployed", "employed", "student", "self_employed"]
 OppType = Literal[
     "job", "learnership", "bursary", "internship", "graduate_programme", "funding",
@@ -40,7 +40,27 @@ class TokenOut(BaseModel):
 
 
 class ConsentIn(BaseModel):
-    accept: Literal[True] = Field(description="Must be true: the user agrees to the privacy notice.")
+    accept: Literal[True] = Field(default=True, description="The user agrees to the privacy notice.")
+    consent_type: Literal["popia", "partner_share"] = "popia"
+    opportunity_id: uuid.UUID | None = Field(default=None, description="Required for partner_share (BR-13).")
+
+
+class ConsentOut(BaseModel):
+    consent_type: str
+    opportunity_id: uuid.UUID | None
+    consent_given_at: datetime
+    policy_version: str
+
+
+class PrefIn(BaseModel):
+    channel: Literal["push", "email", "ics"]
+    enabled: bool = True
+    offsets_days: list[int] = Field(default_factory=lambda: [7, 3, 1])
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
 
 
 class UserOut(BaseModel):
@@ -52,6 +72,10 @@ class UserOut(BaseModel):
 
 
 # ---------- Profile ----------
+
+class CertificateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=150, examples=["Cloud Fundamentals"])
+
 
 class ProfileIn(BaseModel):
     qualification_level: Qualification | None = None
@@ -65,11 +89,16 @@ class ProfileIn(BaseModel):
     been_on_graduate_programme: bool | None = None
     interests: list[str] = Field(default_factory=list, max_length=20)
     certificates: list[str] = Field(default_factory=list, max_length=50)
+    display_name: str | None = Field(default=None, max_length=60)
+    qualification_title: str | None = Field(default=None, max_length=120)
+    skills: list[str] = Field(default_factory=list, max_length=50, description="Skill codes, e.g. sql")
+    goals: list[str] = Field(default_factory=list, max_length=20)
 
 
 class ProfileOut(ProfileIn):
     model_config = ConfigDict(from_attributes=True)
     updated_at: datetime | None = None
+    certificate_skills: list[str] = Field(default_factory=list, description="Skills taught by certificates held.")
 
 
 # ---------- Documents ----------
@@ -108,6 +137,7 @@ class OpportunitySummary(BaseModel):
     organisation: str
     province: str | None
     closes_on: date | None = Field(description="None means open until filled.")
+    source_url: str | None = None
     official_url: str | None
     verified_on: date | None
     starts_on: date | None = Field(default=None, description="Event or programme start (hackathons, courses).")
@@ -118,14 +148,23 @@ class OpportunitySummary(BaseModel):
 
 class RuleCheckOut(BaseModel):
     field: str
+    kind: str = Field(description="FIELD, QUALIFICATION, MIN_AVERAGE, EMPLOYMENT, LOCATION, AGE_RANGE, SKILL, ...")
     status: Literal["pass", "fail", "unknown"]
     reason: str
+    rule_id: uuid.UUID | None = None
+    label: str = ""
+    badge: str = ""
+    user_value: str = "—"
+    evidence: list[str] = Field(default_factory=list, description="The why path, one step per item.")
 
 
 class DocCheckOut(BaseModel):
     document_type: str
     ready: bool
     reason: str
+    status: Literal["valid", "expiring", "expired", "missing", "missing_date"] = "valid"
+    max_age_days: int | None = None
+    days_left: int | None = None
 
 
 class MatchOut(BaseModel):
@@ -137,6 +176,8 @@ class MatchOut(BaseModel):
     readiness_pct: int
     days_left: int | None
     saved: bool = False
+    advert_text: str | None = Field(default=None, description="Only on GET /opportunities/{id}.")
+    reported: bool = False
 
 
 class MatchesOut(BaseModel):
@@ -156,6 +197,8 @@ class UnlockStepOut(BaseModel):
     duration_hours: int | None
     url: str | None
     skills: list[str] = Field(description="Skills this certificate teaches.")
+    provider: str | None = None
+    opens_listings: list[OpportunitySummary] = Field(default_factory=list, description="The listings it opens.")
 
 
 class GraphNodeOut(BaseModel):
@@ -197,10 +240,14 @@ class ReviewItem(BaseModel):
     reasons: list[str]
     report_count: int
     low_confidence_rules: list[RuleOut]
+    rules: list[RuleOut] = Field(default_factory=list, description="Every extracted rule, with confidence.")
+    scam_flags: list[str] = Field(default_factory=list)
+    advert_text: str | None = None
+    received: datetime | None = None
 
 
 class DecisionIn(BaseModel):
-    action: Literal["publish", "block"]
+    action: Literal["publish", "block", "hide", "edit"]
     note: str | None = Field(default=None, max_length=500)
     verified_on: date | None = Field(
         default=None, description="Set when publishing: the date you checked the closing date on the official source.")

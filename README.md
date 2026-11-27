@@ -60,19 +60,29 @@ matchmade/
 │   ├── postgres/       SQL migrations (001 core schema, 002 backend alignment)
 │   └── neo4j/cypher/   Graph constraints and reference seed
 ├── pipeline/           Try the AI advert reader from the command line
-├── frontend/           React PWA (next)
+├── frontend/           Youth app (React PWA, Hlayi): live mode uses the API; demo mode runs in the browser
 ├── compose.yaml        PostgreSQL + Neo4j + API + graph sync
 └── docs/
 ```
 
 ## Run it
 
-### Option A: quick, no Docker (SQLite)
+### Option A: quick, no Docker (SQLite) — use this for the demo
 
-Good for development and as a demo backup.
+You need Python 3.11+ and Node.js 20+. From the repo root, in PowerShell:
 
 ```powershell
-Copy-Item .env.example .env      # set JWT_SECRET, ADMIN_PASSWORD; keep DEMO_TODAY=2026-11-14
+Copy-Item .env.example .env      # set JWT_SECRET and ADMIN_PASSWORD; leave DEMO_TODAY empty
+
+# 1. Build the youth app (once, and again after frontend changes)
+cd frontend
+npm install
+$env:VITE_API_URL = "/"
+npm run build
+Remove-Item Env:VITE_API_URL
+cd ..
+
+# 2. Start the API, which also serves the app
 cd backend
 python -m venv .venv
 .venv\Scripts\Activate.ps1
@@ -81,8 +91,13 @@ python -m app.seed
 python -m uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs, click **Authorize** and sign in as
-`thandi@demo.matchmade.local` / `thandi-demo-2026`.
+- **The app:** http://127.0.0.1:8000/app/ → **Continue as Thandi** (live, real backend)
+- **Admin:** log in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` → review queue → **Paste a new advert**
+- **API docs:** http://127.0.0.1:8000/docs
+- **Rehearsal reset:** `python -m app.seed --reset --yes` (demo dates always move to match today)
+
+Working on the screens? Run `npm run dev` in `frontend/` with `$env:VITE_API_URL = "http://127.0.0.1:8000"`
+for hot reload, or with no `VITE_API_URL` for demo mode (runs fully in the browser, no backend).
 
 ### Option B: everything (Docker: PostgreSQL, Neo4j, API, graph sync)
 
@@ -94,7 +109,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-- API docs: http://localhost:8000/docs
+- The app: http://localhost:8000/app/ · API docs: http://localhost:8000/docs
 - Neo4j Browser: http://localhost:7474 (user `neo4j`, your `NEO4J_PASSWORD`).
   Try `MATCH (o:Opportunity)-[:CURRENT_VERSION]->(v)-[:HAS_RULE]->(r) RETURN o, v, r LIMIT 50`
 
@@ -111,7 +126,7 @@ Install Ollama, run `ollama pull llama3.2:3b`, then from `backend/`:
 
 ```powershell
 cd backend
-python -m pytest                 # 42 tests on SQLite
+python -m pytest                 # 56 tests on SQLite
 ```
 
 GitHub runs them on SQLite and on PostgreSQL 17 for every push.

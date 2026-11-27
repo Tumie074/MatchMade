@@ -40,9 +40,9 @@ def test_init_runs_constraints_then_reference_data(session_factory):
     queries = [q for q, _ in session.log]
     assert queries[0].startswith("CREATE CONSTRAINT opportunity_id")
     sub = next(p for q, p in session.log if "SUBFIELD_OF" in q)
-    assert {"code": "IT", "name": "IT", "parent": "ICT"} in sub["rows"]
+    assert {"code": "it", "name": "Information Technology", "parent": "ict"} in sub["rows"]
     certs = next(p for q, p in session.log if "TEACHES" in q)["rows"]
-    assert any(c["name"] == "SQL for Data Analysis" and c["skills"] == ["SQL"] for c in certs)
+    assert any(c["name"] == "SQL for Data Analysis" and c["skills"] == ["sql"] for c in certs)
 
 
 def test_published_listings_are_mirrored_with_rules_and_concepts(session_factory):
@@ -53,10 +53,10 @@ def test_published_listings_are_mirrored_with_rules_and_concepts(session_factory
         assert {r.status for r in db.scalars(select(GraphSyncOutbox))} == {"processed"}
     rules = [p for q, p in session.log if q.startswith("MATCH (v:AdvertVersion") and "HAS_RULE" in q]
     every_rule = [r for p in rules for r in p["rules"]]
-    northgate_field = next(r for r in every_rule if r["kind"] == "field_of_study" and "ICT" in r["fields"])
-    assert northgate_field["fields"] == ["ICT", "STATS"]
+    northgate_field = next(r for r in every_rule if r["kind"] == "field_of_study" and "ict" in r["fields"])
+    assert northgate_field["fields"] == ["ict", "maths"]
     assert any(r["kind"] == "location" and r["provinces"] == ["GP", "MP"] for r in every_rule)
-    assert any(r["kind"] == "skill" and r["skill"] == "SQL" for r in every_rule)
+    assert any(r["kind"] == "skill" and r["skill"] == "sql" for r in every_rule)
     # No personal data ever goes to the graph.
     assert not any("thandi" in str(p).lower() or "email" in str(p).lower() for _, p in session.log)
 

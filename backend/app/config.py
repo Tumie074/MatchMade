@@ -18,9 +18,10 @@ class Settings(BaseSettings):
     jwt_secret: str = "dev-only-change-me"
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 30
+    login_rate_limit_per_minute: int = 10  # per IP address; 0 turns it off
 
     # Front-end origins allowed to call the API (comma-separated), e.g. the GitHub Pages URL.
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
 
     # Business-rule defaults from the Functional Specification (team to confirm).
     certified_copy_default_days: int = 90         # BR-06
@@ -40,7 +41,8 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.2:3b"
     ollama_timeout_seconds: int = 180
 
-    # Freeze "today" for demos and tests, e.g. DEMO_TODAY=2026-11-14. Empty = real date.
+    # Normally empty: the seed moves demo dates to match the real date. Set it only to freeze
+    # "today" for the API (e.g. DEMO_TODAY=2026-11-14 with data seeded for that day).
     demo_today: date | None = None
 
     # First admin account, created by `python -m app.seed`.

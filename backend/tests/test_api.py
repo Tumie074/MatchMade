@@ -103,7 +103,8 @@ def body_all(client, h):
 
 def test_check_needed_when_profile_is_incomplete(client):
     h = new_youth(client)
-    client.put("/me/profile", json={"qualification_level": "degree", "field_of_study": "IT"}, headers=h)
+    client.put("/me/profile", json={"qualification_level": "degree", "field_of_study": "Information Technology"},
+               headers=h)
     body = client.get("/me/matches", headers=h).json()
     grad = next(m for m in body["check_needed"] if m["opportunity"]["title"] == "IT Graduate Programme 2027")
     assert "average" in grad["missing_profile_fields"]
@@ -125,7 +126,8 @@ def test_unlock_ranking_and_it_really_unlocks(client, thandi):
     # Free before paid when they open the same number of doors (BR-07).
     assert [(s["name"], s["opens"]) for s in steps] == [
         ("Cloud Fundamentals", 2), ("SQL for Data Analysis", 1), ("Data Analytics Basics", 1)]
-    assert steps[1]["skills"] == ["SQL"] and steps[2]["cost_zar"] == 500
+    assert steps[1]["skills"] == ["sql"] and steps[2]["cost_zar"] == 500
+    assert {o["title"] for o in steps[0]["opens_listings"]} == {"Cloud Engineering Internship", "Data Analyst Internship"}
     graph = client.get("/me/unlock/graph", headers=thandi).json()
     assert graph["nodes"][0]["id"] == "you" and len(graph["edges"]) == 7
 
