@@ -113,6 +113,14 @@ function GoalPath({ p, reload }) {
         );
       })}
 
+      {p.experience_builders?.length > 0 && (
+        <div className="card stack" style={{ background: 'var(--brand-50)', boxShadow: 'none' }}>
+          <b className="small"><Ic.Brief size={16} style={{ verticalAlign: -3 }} /> Some {goalName(p.goal).toLowerCase()} roles need work experience</b>
+          <p className="small muted" style={{ margin: 0 }}>Junior and intermediate roles ask for 1–5 years. These open-to-you internships and learnerships count as experience:</p>
+          {p.experience_builders.map((o) => <Link key={o.id} to={`/opp/${o.id}`} className="row small" style={{ color: 'inherit' }}><Ic.Arrow size={16} /><span><b>{o.title}</b> · {o.org} · {o.duration}</span></Link>)}
+        </div>
+      )}
+
       {p.unreachable.length > 0 && (
         <details className="card">
           <summary className="small" style={{ cursor: 'pointer' }}><b>Out of reach for now ({p.unreachable.length})</b> — a course can't change these rules</summary>

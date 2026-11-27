@@ -108,6 +108,15 @@ export const GOALS = [
 ];
 export const goalName = (c) => GOALS.find((g) => g.code === c)?.name ?? c;
 
+// Role levels a recruiter can hire for. min_years pre-fills the EXPERIENCE rule.
+export const LEVELS = [
+  { code: 'graduate', name: 'Graduate / entry', hint: '0 years', min_years: 0 },
+  { code: 'junior', name: 'Junior', hint: '1–2 years', min_years: 1 },
+  { code: 'intermediate', name: 'Intermediate', hint: '3–5 years', min_years: 3 },
+];
+export const levelName = (c) => LEVELS.find((l) => l.code === c)?.name ?? c;
+export const levelOfYears = (y) => (y >= 3 ? 'intermediate' : y >= 1 ? 'junior' : 'graduate');
+
 export const byCode = (list, code) => list.find((x) => x.code === code);
 export const fieldName = (c) => byCode(FIELDS, c)?.name ?? c;
 export const areaName = (c) => byCode(AREAS, c)?.name ?? c;

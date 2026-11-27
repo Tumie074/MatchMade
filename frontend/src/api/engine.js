@@ -3,7 +3,7 @@
 // backend (Python) should produce exactly the same results for the same inputs.
 // AI never decides eligibility: these are plain checks.
 
-import { AREAS, byCode, fieldName, fieldPath, provinceName, areaName, qualName, skillName, statusName } from './reference.js';
+import { AREAS, PROVINCES, FIELDS, SKILLS, byCode, fieldName, fieldPath, provinceName, areaName, qualName, skillName, statusName } from './reference.js';
 
 const MET = 'met';
 const NOT_MET = 'not_met';
@@ -18,6 +18,7 @@ export function ruleLabel(rule) {
     case 'LOCATION': return `Lives in ${rule.targets.map((t) => (t.length <= 3 ? provinceName(t) : areaName(t))).join(' or ')}`;
     case 'AGE_RANGE': return `Aged ${rule.age_min}–${rule.age_max}`;
     case 'SKILL': return `Skill: ${skillName(rule.skill)}`;
+    case 'EXPERIENCE': return `${rule.min_years}+ ${rule.min_years === 1 ? 'year' : 'years'} work experience${rule.field ? ` in ${fieldName(rule.field)}` : ''}`;
     default: return rule.kind;
   }
 }
@@ -32,6 +33,7 @@ export function ruleBadge(rule) {
     case 'LOCATION': return rule.targets.map((t) => (t.length <= 3 ? provinceName(t) : areaName(t))).join('/');
     case 'AGE_RANGE': return `${rule.age_min}–${rule.age_max} yrs`;
     case 'SKILL': return skillName(rule.skill);
+    case 'EXPERIENCE': return `${rule.min_years}+ yrs exp`;
     default: return rule.kind;
   }
 }
@@ -95,6 +97,16 @@ export function evaluateRule(rule, p, today = new Date()) {
     case 'SKILL': {
       const has = (p.skill_codes || []).includes(rule.skill);
       return { ...base, status: has ? MET : NOT_MET, user_value: has ? 'Yes' : 'Not yet', evidence_path: has ? [`You have ${skillName(rule.skill)}`, 'required by this advert'] : [`This advert needs ${skillName(rule.skill)}`, 'a short certificate can unlock it'] };
+    }
+    case 'EXPERIENCE': {
+      if (p.experience_years == null || p.experience_years === '') return missing('work experience');
+      const yrs = Number(p.experience_years);
+      const inField = !rule.field || (p.experience_field_code && fieldPath(p.experience_field_code).includes(rule.field));
+      const uv = `${yrs} ${yrs === 1 ? 'year' : 'years'}${p.experience_field_code ? ` in ${fieldName(p.experience_field_code)}` : ''}`;
+      if (rule.min_years === 0) return { ...base, status: MET, user_value: uv, evidence_path: ['No experience needed', 'open to graduates'] };
+      if (yrs >= rule.min_years && inField) return { ...base, status: MET, user_value: uv, evidence_path: [`You have ${uv}`, `${yrs} ≥ ${rule.min_years} years`] };
+      if (yrs >= rule.min_years && !inField) return { ...base, status: NOT_MET, user_value: uv, evidence_path: [`You have ${uv}`, `but this role needs it in ${fieldName(rule.field)}`] };
+      return { ...base, status: NOT_MET, user_value: uv, evidence_path: [`You have ${uv}`, `${rule.min_years - yrs} more ${rule.min_years - yrs === 1 ? 'year' : 'years'} needed`, 'internships and learnerships count'] };
     }
     default:
       return { ...base, status: UNKNOWN, user_value: '—', evidence_path: ['This rule is waiting for review'] };
@@ -220,3 +232,57 @@ export function planPath(goalOpps, items, profile, today = new Date()) {
   return { open: open.map(brief), steps, unreachable, after: goalOpps.filter((o) => matchOpportunity(o, cur, [], today).result === 'yes').length };
 }
 const brief = (o) => ({ id: o.id, title: o.title, org: o.org.name, type: o.type, closes_on: o.closes_on });
+
+// ---------------------------------------------------------------------------
+// Quick rule extraction from pasted advert text (DEMO stand-in for the AI extractor).
+// Every suggestion still goes to the recruiter to confirm before posting.
+// ---------------------------------------------------------------------------
+export function extractRules(text) {
+  const t = ' ' + text.toLowerCase() + ' ';
+  const found = { rules: [], notes: [] };
+  const yrs = t.match(/(\d+)\s*(?:\+|-\s*\d+)?\s*(?:years?|yrs?)['’]?\s*(?:of\s+)?(?:relevant\s+|work\s+)?experience/);
+  if (yrs) found.min_years = Number(yrs[1]);
+  else if (/no experience|graduate|entry[- ]level/.test(t)) found.min_years = 0;
+  const pct = t.match(/(\d{2})\s*%/);
+  if (pct) found.min_average = Number(pct[1]);
+  if (/honours|nqf\s*8/.test(t)) found.min_nqf = 8;
+  else if (/degree|bachelor|nqf\s*7|advanced diploma/.test(t)) found.min_nqf = 7;
+  else if (/diploma|nqf\s*6/.test(t)) found.min_nqf = 6;
+  else if (/higher certificate|nqf\s*5/.test(t)) found.min_nqf = 5;
+  else if (/matric|grade 12|nqf\s*4/.test(t)) found.min_nqf = 4;
+  const fieldHits = FIELDS.filter((f) => f.parent && t.includes(f.name.toLowerCase()));
+  if (/\bict\b|\bit\b|computer|information technology/.test(t) && !fieldHits.some((f) => f.code === 'ict')) fieldHits.push(FIELDS.find((f) => f.code === 'ict'));
+  if (fieldHits.length) found.fields = [...new Set(fieldHits.map((f) => f.code))];
+  const provs = PROVINCES.filter((p) => t.includes(p.name.toLowerCase()));
+  if (provs.length) found.provinces = provs.map((p) => p.code);
+  const SYN = { python: /python/, sql: /\bsql\b/, excel: /excel/, cloud_fundamentals: /cloud/, cybersecurity_basics: /cyber/, networking: /network/, customer_service: /customer service/, digital_marketing: /digital marketing/ };
+  const sk = SKILLS.filter((s) => SYN[s.code]?.test(t));
+  if (sk.length) found.skills = sk.map((s) => s.code);
+  if (/unemployed/.test(t)) found.employment = ['unemployed'];
+  if (/(fee|pay|payment)\b.*(apply|register|interview|secure)|r\s?\d+\s*(registration|admin) fee/.test(t)) found.notes.push('Mentions a payment — fees are not allowed on Match Made');
+  return found;
+}
+
+/** Build a rule list from the post form. */
+export function buildRules(f) {
+  const r = [];
+  const id = () => 'n' + Math.random().toString(36).slice(2, 8);
+  if (f.fields?.length) r.push({ id: id(), kind: 'FIELD', targets: f.fields });
+  if (f.min_nqf) r.push({ id: id(), kind: 'QUALIFICATION', min_nqf: Number(f.min_nqf) });
+  if (f.min_average) r.push({ id: id(), kind: 'MIN_AVERAGE', min_average: Number(f.min_average) });
+  if (f.min_years > 0) r.push({ id: id(), kind: 'EXPERIENCE', min_years: Number(f.min_years), field: f.exp_in_field && f.fields?.length ? [...f.fields].sort((a, b) => fieldPath(a).length - fieldPath(b).length)[0] : undefined });
+  if (f.provinces?.length) r.push({ id: id(), kind: 'LOCATION', targets: f.provinces });
+  for (const s of f.skills || []) r.push({ id: id(), kind: 'SKILL', skill: s });
+  if (f.employment?.length) r.push({ id: id(), kind: 'EMPLOYMENT', targets: f.employment });
+  return r;
+}
+
+/** Auto-draft feedback from the applicant's own match data, for the recruiter to review. */
+export function draftFeedback(applicant, listingTitle, reason) {
+  const first = applicant.name.split(' ')[0];
+  const gaps = applicant.match?.gaps || [];
+  if (reason === 'Position filled') return `Thank you for applying for the ${listingTitle}, ${first}. You met every requirement, but all positions for this intake have now been filled. Please apply again for our next intake — your profile stays on our shortlist.`;
+  if (reason === 'Missing or expired documents') return `Thank you for applying for the ${listingTitle}, ${first}. We could not process your application because some documents were missing or out of date${gaps.length ? ` (${gaps.join(', ')})` : ''}. Please update them in Match Made and apply for our next intake.`;
+  if (reason === 'Did not attend interview') return `Hi ${first}, we're sorry we missed you at the interview for the ${listingTitle}. If something came up, please let us know and apply again next intake — we'd be glad to meet you.`;
+  return `Thank you for applying for the ${listingTitle}, ${first}. Your application met our requirements, but other candidates had more hands-on experience in this area. A short course and some practical project work would make you very competitive next time.`;
+}

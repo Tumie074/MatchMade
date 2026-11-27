@@ -26,6 +26,8 @@ export const THANDI = {
     interests: ['internship', 'learnership', 'job', 'bursary'],
     goals: ['cloud_engineer', 'data_analyst'],
     extra_field_codes: [],
+    experience_years: 0,
+    experience_field_code: null,
   },
   documents: [
     { id: 'doc-cv', type: 'cv', file_name: 'Thandi_CV_2026.pdf', uploaded_on: d(-20), certified_on: null },
@@ -269,7 +271,51 @@ export const OPPORTUNITIES = [
     ],
     required_documents: DOCS_STD,
   },
+  // ---------- JUNIOR / INTERMEDIATE roles (need work experience) ----------
+  {
+    id: 'o18', type: 'job', level: 'intermediate', title: 'Intermediate Cloud Engineer', org: { name: 'Nimbus Cloud Africa', type: 'employer' },
+    source: SRC_PORTAL, verified_on: d(-1), official_url: 'https://example.org/nimbus/intermediate', closes_on: d(26),
+    stipend: 'R38 000 – R45 000 / month', duration: 'Permanent', partner_id: null, version: 1, version_changes: [],
+    advert: 'Intermediate cloud engineer with an ICT degree, cloud fundamentals and at least 3 years of experience in ICT. Gauteng based.',
+    rules: [
+      { id: 'r18a', kind: 'FIELD', targets: ['ict'] },
+      { id: 'r18b', kind: 'QUALIFICATION', min_nqf: 7 },
+      { id: 'r18c', kind: 'SKILL', skill: 'cloud_fundamentals' },
+      { id: 'r18d', kind: 'EXPERIENCE', min_years: 3, field: 'ict' },
+      { id: 'r18e', kind: 'LOCATION', targets: ['GP'] },
+    ],
+    required_documents: DOCS_STD,
+  },
+  {
+    id: 'o19', type: 'job', level: 'junior', title: 'Junior Data Analyst', org: { name: 'Mzansi Fintech Co.', type: 'employer' },
+    source: SRC_PORTAL, verified_on: d(-2), official_url: 'https://example.org/mzansi-fintech/analyst', closes_on: d(19),
+    stipend: 'R20 000 – R26 000 / month', duration: 'Permanent', partner_id: null, version: 1, version_changes: [],
+    advert: 'Junior data analyst with a diploma or degree in ICT or Statistics, SQL skills and 1–2 years of experience.',
+    rules: [
+      { id: 'r19a', kind: 'FIELD', targets: ['ict', 'maths'] },
+      { id: 'r19b', kind: 'QUALIFICATION', min_nqf: 6 },
+      { id: 'r19c', kind: 'SKILL', skill: 'sql' },
+      { id: 'r19d', kind: 'EXPERIENCE', min_years: 1 },
+    ],
+    required_documents: [{ type: 'cv' }, { type: 'transcript' }],
+  },
+  {
+    id: 'o20', type: 'job', level: 'intermediate', title: 'ICT Learning Facilitator', org: { name: 'Khanyisa Skills Institute', type: 'SETA-accredited provider' },
+    source: SRC_PARTNER, verified_on: d(-1), official_url: 'https://example.org/khanyisa/facilitator', closes_on: d(17),
+    stipend: 'R28 000 / month', duration: '2-year contract', partner_id: 'p-khanyisa', version: 1, version_changes: [],
+    advert: 'Facilitator for our ICT learnerships. ICT diploma or degree and 3+ years of experience in ICT. Gauteng.',
+    rules: [
+      { id: 'r20a', kind: 'FIELD', targets: ['ict'] },
+      { id: 'r20b', kind: 'QUALIFICATION', min_nqf: 6 },
+      { id: 'r20c', kind: 'EXPERIENCE', min_years: 3, field: 'ict' },
+      { id: 'r20d', kind: 'LOCATION', targets: ['GP'] },
+    ],
+    required_documents: DOCS_STD,
+  },
 ];
+
+// Role level of each listing (graduate unless stated). Junior/intermediate listings set it inline.
+OPPORTUNITIES.forEach((o) => { o.level ||= { o3: 'junior', o17: 'junior' }[o.id] || 'graduate'; });
 
 // Goal tags (which careers each listing leads to).
 const GOAL_TAGS = {
@@ -277,6 +323,7 @@ const GOAL_TAGS = {
   o5: ['cloud_engineer', 'cyber_analyst'], o6: ['data_analyst'], o7: ['cloud_engineer'], o8: ['cloud_engineer', 'software_dev'],
   o9: ['cyber_analyst'], o10: ['software_dev', 'data_analyst'], o11: ['teacher'], o12: ['engineer'], o13: ['founder'],
   o14: ['cyber_analyst'], o15: ['data_analyst'], o16: ['data_analyst'], o17: ['cloud_engineer'],
+  o18: ['cloud_engineer'], o19: ['data_analyst'], o20: ['teacher', 'it_support'],
 };
 OPPORTUNITIES.forEach((o) => { o.goals = GOAL_TAGS[o.id] || []; });
 
@@ -322,6 +369,8 @@ export const APPLICATIONS = [
   { id: 'a3', opportunity_id: 'o15', applicant: { id: 'u-ayanda', name: 'Ayanda K.', area: 'Tshwane' }, applied_on: d(-20), status: 'submitted', match: { met: 4, total: 4, readiness: 60 } },
   { id: 'a4', opportunity_id: 'o2', applicant: { id: 'u-lerato', name: 'Lerato M.', area: 'Johannesburg' }, applied_on: d(-3), status: 'shortlisted', match: { met: 4, total: 4, readiness: 100 } },
   { id: 'a5', opportunity_id: 'o2', applicant: { id: 'u-kagiso', name: 'Kagiso P.', area: 'Soweto' }, applied_on: d(-2), status: 'submitted', match: { met: 4, total: 4, readiness: 67 } },
+  { id: 'a6', opportunity_id: 'o20', applicant: { id: 'u-bongani', name: 'Bongani S.', area: 'Tshwane' }, applied_on: d(-4), status: 'submitted', match: { met: 4, total: 4, readiness: 100 } },
+  { id: 'a7', opportunity_id: 'o20', applicant: { id: 'u-zanele', name: 'Zanele D.', area: 'Johannesburg' }, applied_on: d(-1), status: 'submitted', match: { met: 4, total: 4, readiness: 80 } },
   // An older application of Thandi's that already has feedback (listing no longer on the platform).
   { id: 'a0', opportunity_id: null, snapshot: { title: 'Junior IT Technician', org: 'Vukani Telecoms', closes_on: d(-45) }, applicant: { id: 'u-thandi', name: 'Thandi M.', area: 'Soweto' }, applied_on: d(-60), status: 'unsuccessful',
     feedback: { reasons: ['Missing or expired documents'], message: 'Your CV was strong, but your certified ID copy was older than 3 months, so we could not process your application. Please re-certify it and apply for our next intake in February.', next_step: null, given_on: d(-40), given_by: 'Vukani Telecoms' } },
@@ -360,3 +409,34 @@ export const REVIEW_QUEUE = [
     report_count: 3,
   },
 ];
+
+// Anonymised candidate pool: Match Made users who allow partners to invite them to apply.
+// Recruiters only ever see COUNTS until a candidate applies and consents to share.
+const POOL_SPEC = [
+  // [nqf, field, avg, area, province, birth_year, status, skills, exp_years, exp_field]
+  [7, 'cs', 72, 'soweto', 'GP', 2001, 'unemployed', ['python', 'sql'], 0, null],
+  [7, 'it', 66, 'tshwane', 'GP', 2000, 'unemployed', ['networking', 'cloud_fundamentals'], 0, null],
+  [6, 'it', 61, 'ekurhuleni', 'GP', 1999, 'employed', ['networking', 'customer_service'], 2, 'it'],
+  [7, 'is', 69, 'johannesburg', 'GP', 1998, 'employed', ['sql', 'excel'], 2, 'is'],
+  [8, 'data_science', 74, 'johannesburg', 'GP', 1997, 'employed', ['python', 'sql'], 3, 'data_science'],
+  [7, 'cs', 70, 'tshwane', 'GP', 1995, 'employed', ['python', 'cloud_fundamentals', 'networking'], 4, 'cs'],
+  [6, 'it', 63, 'soweto', 'GP', 1996, 'employed', ['networking', 'cybersecurity_basics'], 5, 'it'],
+  [4, null, 58, 'soweto', 'GP', 2005, 'unemployed', ['customer_service'], 0, null],
+  [5, 'it', 60, 'ekurhuleni', 'GP', 2003, 'unemployed', ['excel', 'customer_service'], 1, 'it'],
+  [7, 'maths', 75, 'cape_town', 'WC', 2000, 'unemployed', ['python'], 0, null],
+  [7, 'accounting', 67, 'durban', 'KZN', 1999, 'employed', ['excel'], 2, 'accounting'],
+  [6, 'eng_elec', 64, 'polokwane', 'LP', 1998, 'employed', [], 3, 'eng_elec'],
+  [7, 'cs', 65, 'johannesburg', 'GP', 1999, 'employed', ['python', 'sql', 'cloud_fundamentals'], 1, 'cs'],
+  [6, 'it', 62, 'tshwane', 'GP', 1997, 'self_employed', ['networking'], 3, 'it'],
+  [4, null, 55, 'khayelitsha', 'WC', 2004, 'unemployed', [], 0, null],
+  [7, 'is', 68, 'soweto', 'GP', 2002, 'unemployed', ['sql', 'excel'], 0, null],
+  [8, 'cs', 71, 'johannesburg', 'GP', 1994, 'employed', ['python', 'cloud_fundamentals', 'networking'], 5, 'cs'],
+  [6, 'data_science', 66, 'ekurhuleni', 'GP', 2001, 'employed', ['python', 'sql'], 1, 'data_science'],
+  [7, 'cs', 69, 'johannesburg', 'GP', 1996, 'employed', ['python', 'sql', 'cloud_fundamentals'], 4, 'cs'],
+  [7, 'it', 66, 'tshwane', 'GP', 1995, 'employed', ['python', 'sql'], 5, 'it'],
+  [6, 'is', 64, 'soweto', 'GP', 1997, 'employed', ['sql', 'excel', 'python'], 3, 'is'],
+  [7, 'cs', 67, 'ekurhuleni', 'GP', 1999, 'employed', ['python', 'sql'], 2, 'cs'],
+];
+export const CANDIDATE_POOL = POOL_SPEC.map(([nqf_level, field_of_study_code, average_pct, area_code, province_code, birth_year, employment_status, skill_codes, experience_years, experience_field_code], i) => ({
+  id: 'pool-' + i, nqf_level, field_of_study_code, average_pct, area_code, province_code, birth_year, employment_status, skill_codes, experience_years, experience_field_code,
+}));

@@ -39,6 +39,16 @@ Both modes expose the **same functions** (`src/api/mock.js` and `src/api/http.js
 | 7 | Reminders + POPIA export/delete | `screens/Settings.jsx` | `GET/PUT /me/notification-preferences`, `GET /me/export`, `DELETE /me` |
 | 8 | Admin review queue | `screens/Admin.jsx` | `GET /admin/review-queue`, `POST /admin/opportunities/{id}/decisions` |
 
+## Recruiters: all levels, minimal effort
+
+- **Levels:** every listing is Graduate / entry (0 years), Junior (1–2) or Intermediate (3–5). Levels set an `EXPERIENCE` rule (`min_years`, optional `field`). Applicants record years and field of experience; Home filters by level.
+- **Post by pasting:** paste the advert → `extractRules()` fills title, level, NQF, fields, skills, province, average (the live API should run the AI extractor and return the same shape). Adverts that mention a fee are refused.
+- **Live talent count before posting:** `POST /recruiter/pool-preview` returns how many Match Made candidates already qualify, by level, and how many are one requirement away — **counts only**, never identities.
+- **Invite qualified candidates** in one tap (`POST /recruiter/opportunities/{id}/invite`). They're notified anonymously; recruiters see them only if they apply and consent.
+- **Pre-screened pipeline:** every applicant already meets the rules; sorted by document readiness.
+- **Feedback drafted for you:** picking a reason drafts the message (`draftFeedback()`); **Send feedback to all remaining** writes a personal message per applicant in one go.
+- **Graduates aren't left behind:** when a goal's roles need experience, My path lists open internships/learnerships that build it.
+
 ## Mandatory recruiter feedback (rules the API must enforce)
 
 1. An application can only be closed (`unsuccessful` / `successful`) **with feedback**: at least one reason and a message of 40+ characters. Recruiters can link a suggested course.
@@ -97,7 +107,7 @@ Reference codes (fields, NQF levels, provinces, areas, statuses, skills, documen
 4. **Unlock** → Free Cloud Fundamentals Certificate opens 2 doors → **I've finished it** → Home now says 8.
 5. **My path** → Cloud engineer: 2 free courses (32 hours) unlock 3 more opportunities. Tap the heart on a programme to put its apply-by date in the **Calendar**.
 6. **Applied** → Thandi's Data Capturer feedback is **overdue**.
-7. Sign out → **Open recruiter portal** → posting is locked (3 overdue). Give Thandi feedback (reason + message + suggested course), clear the other two → posting unlocks. Invite Lerato to an interview.
+7. Sign out → **Open recruiter portal** → posting is locked (3 overdue). Give Thandi feedback (pick a reason — the message drafts itself — add a suggested course), then **Send feedback to all remaining** → posting unlocks. **+ Post a role** → paste an intermediate advert → **Fill in the rules for me** → see how many candidates already qualify → post → **Invite them to apply**.
 8. Sign out → **Continue as Thandi** → **Applied** shows the feedback and the suggested course.
 9. **Open admin review queue** → the R350-fee advert is flagged and can't be approved. (**Reset demo data** on the landing page restores everything.)
 

@@ -3,10 +3,11 @@
 // so a recruiter's feedback shows up when you switch back to Thandi.
 // Kept in memory and, when the browser allows it, in localStorage.
 
-import { THANDI, OPPORTUNITIES, CERTIFICATES, PROGRAMMES, EVENTS, REVIEW_QUEUE, RECRUITER, APPLICATIONS, FEEDBACK_DUE_DAYS } from './demoData.js';
-import { matchOpportunity, computeUnlock, planPath, programmeEligible } from './engine.js';
+import { THANDI, OPPORTUNITIES, CERTIFICATES, PROGRAMMES, EVENTS, REVIEW_QUEUE, RECRUITER, APPLICATIONS, FEEDBACK_DUE_DAYS, CANDIDATE_POOL } from './demoData.js';
+import { levelOfYears } from './reference.js';
+import { matchOpportunity, computeUnlock, planPath, programmeEligible, extractRules } from './engine.js';
 
-const KEY = 'mm-demo-world-v3';
+const KEY = 'mm-demo-world-v4';
 const wait = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const iso = (dt) => dt.toISOString().slice(0, 10);
@@ -21,7 +22,7 @@ const defaultPrefs = () => [
 const newAccount = () => ({ consent: [], profile: null, documents: [], saved: [], prefs: defaultPrefs(), liked: { events: [], programmes: [] } });
 
 function freshWorld() {
-  return { user: null, accounts: {}, applications: clone(APPLICATIONS), reports: {}, hidden: [], queue: clone(REVIEW_QUEUE), decisions: [] };
+  return { user: null, accounts: {}, applications: clone(APPLICATIONS), reports: {}, hidden: [], queue: clone(REVIEW_QUEUE), decisions: [], listings: [], invites: {} };
 }
 
 let W = load();
@@ -33,9 +34,10 @@ function persist() { try { localStorage.setItem(KEY, JSON.stringify(W)); } catch
 
 function need(cond, msg, status = 400) { if (!cond) { const e = new Error(msg); e.status = status; throw e; } }
 const me = () => { need(W.user, 'Please sign in.', 401); return (W.accounts[W.user.id] ||= newAccount()); };
-const opp = (id) => OPPORTUNITIES.find((o) => o.id === id);
+const allOpps = () => [...OPPORTUNITIES, ...W.listings];
+const opp = (id) => allOpps().find((o) => o.id === id);
 const isOpen = (o) => o.closes_on >= todayIso();
-const visible = () => OPPORTUNITIES.filter((o) => !W.hidden.includes(o.id) && isOpen(o));
+const visible = () => allOpps().filter((o) => !W.hidden.includes(o.id) && isOpen(o));
 const today = () => new Date();
 
 function seedThandi() {
@@ -102,7 +104,7 @@ function enrich(o) {
   const saved = a.saved.find((s) => s.opportunity_id === o.id);
   return {
     ...m,
-    opportunity: { id: o.id, type: o.type, title: o.title, org: o.org, closes_on: o.closes_on, verified_on: o.verified_on, source: o.source, stipend: o.stipend, partner_id: o.partner_id },
+    opportunity: { id: o.id, type: o.type, level: o.level, title: o.title, org: o.org, closes_on: o.closes_on, verified_on: o.verified_on, source: o.source, stipend: o.stipend, partner_id: o.partner_id },
     saved: !!saved,
     applied: !!myApplication(o.id),
     advert_version: o.version,
@@ -181,7 +183,11 @@ export async function getPath() {
     const goalOpps = visible().filter((o) => o.goals.includes(goal));
     const plan = planPath(goalOpps, items, p, today());
     plan.steps = plan.steps.map((s) => ({ ...s, liked: s.item.kind === 'programme' && a.liked.programmes.includes(s.item.id) }));
-    return { goal, total: goalOpps.length, ...plan };
+    // Roles that need experience: point to internships/learnerships the user can do now.
+    const needsExp = plan.unreachable.some((u) => u.reasons.some((r) => r.includes('work experience')));
+    const builders = needsExp ? visible().filter((o) => ['internship', 'learnership'].includes(o.type) && matchOpportunity(o, p, [], today()).result === 'yes')
+      .sort((x, y) => Number(y.goals.includes(goal)) - Number(x.goals.includes(goal))).slice(0, 3).map((o) => ({ id: o.id, title: o.title, org: o.org.name, duration: o.duration })) : [];
+    return { goal, total: goalOpps.length, ...plan, experience_builders: builders };
   });
   const blocked = PROGRAMMES.map((x) => ({ id: x.id, name: x.name, ...programmeEligible(x, p) })).filter((x) => !x.ok);
   return { goals: p.goals || [], paths, blocked_programmes: blocked };
@@ -255,10 +261,10 @@ export async function markApplied(oid) {
 export async function getRecruiterOverview() {
   await wait();
   need(W.user?.role === 'recruiter', 'Recruiters only.', 403);
-  const listings = OPPORTUNITIES.filter((o) => o.partner_id === W.user.partner_id).map((o) => {
+  const listings = allOpps().filter((o) => o.partner_id === W.user.partner_id).map((o) => {
     const apps = W.applications.filter((a) => a.opportunity_id === o.id).map((a) => withDue(clone(a)));
-    return { id: o.id, title: o.title, type: o.type, closes_on: o.closes_on, closed: !isOpen(o), feedback_due_on: addDays(o.closes_on, FEEDBACK_DUE_DAYS), rules: o.rules, applicants: apps };
-  }).sort((x, y) => Number(y.closed) - Number(x.closed));
+    return { id: o.id, title: o.title, type: o.type, level: o.level, closes_on: o.closes_on, closed: !isOpen(o), feedback_due_on: addDays(o.closes_on, FEEDBACK_DUE_DAYS), rules: o.rules, applicants: apps, pool: poolStats(o.rules), invited: W.invites[o.id] || 0 };
+  }).sort((x, y) => Number(y.closed) - Number(x.closed) || x.closes_on.localeCompare(y.closes_on));
   const all = listings.flatMap((l) => l.applicants);
   const overdue = all.filter((a) => a.overdue).length;
   return {
@@ -294,11 +300,44 @@ export async function setApplicationStatus(appId, { status, feedback, interview 
   persist();
   return withDue(clone(ap));
 }
-export async function postListing() {
+// Anonymous counts only: how many Match Made candidates already qualify, by experience level.
+function poolStats(rules) {
+  const o = { rules, required_documents: [] };
+  const by = { graduate: 0, junior: 0, intermediate: 0 };
+  let qualified = 0, oneAway = 0;
+  for (const c of CANDIDATE_POOL) {
+    const m = matchOpportunity(o, c, [], today());
+    if (m.result === 'yes') { qualified++; by[levelOfYears(c.experience_years)]++; }
+    else if (m.near_miss) oneAway++;
+  }
+  return { qualified, one_away: oneAway, by_level: by, pool_size: CANDIDATE_POOL.length };
+}
+/** Live preview while the recruiter fills in the post form. */
+export async function previewListing(rules) { return poolStats(rules); }
+export { extractRules };
+
+export async function postListing(f) {
   await wait();
   const o = await getRecruiterOverview();
   need(o.can_post, `Give feedback to ${o.stats.overdue} overdue applicant${o.stats.overdue === 1 ? '' : 's'} before posting a new listing.`, 409);
-  return { ok: true };
+  need(f && f.title && f.closes_on && f.rules?.length, 'Add a title, a closing date and at least one requirement.', 422);
+  need(!extractRules(f.advert || '').notes.length, 'Listings may not ask applicants to pay. Remove the fee and try again.', 422);
+  const listing = {
+    id: 'n' + Date.now(), type: f.type, level: f.level, title: f.title.trim(), org: { name: W.user.org, type: 'employer' },
+    source: { name: 'Posted by verified partner', trusted: true }, verified_on: todayIso(), official_url: f.official_url || 'https://example.org/apply',
+    closes_on: f.closes_on, stipend: f.pay || 'See advert', duration: f.duration || '—', partner_id: W.user.partner_id, version: 1, version_changes: [],
+    advert: f.advert || '', rules: f.rules, required_documents: [{ type: 'cv' }, { type: 'certified_id', max_age_days: 90 }], goals: f.goals || [],
+  };
+  W.listings.push(listing);
+  persist();
+  return { id: listing.id, pool: poolStats(listing.rules) };
+}
+export async function inviteQualified(listingId) {
+  await wait();
+  const o = opp(listingId);
+  const n = poolStats(o.rules).qualified;
+  W.invites[listingId] = n; persist();
+  return { invited: n };
 }
 
 // ---------- reminders & privacy ----------

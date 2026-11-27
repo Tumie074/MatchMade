@@ -47,6 +47,7 @@ export default function Settings() {
           <dt className="muted">Lives in</dt><dd style={{ margin: 0 }}>{profile.area_code ? areaName(profile.area_code) + ', ' : ''}{provinceName(profile.province_code)}</dd>
           <dt className="muted">Birth year</dt><dd style={{ margin: 0 }}>{profile.birth_year}</dd>
           <dt className="muted">Status</dt><dd style={{ margin: 0 }}>{statusName(profile.employment_status)}</dd>
+          <dt className="muted">Experience</dt><dd style={{ margin: 0 }}>{profile.experience_years ? `${profile.experience_years} yrs${profile.experience_field_code ? ' in ' + fieldName(profile.experience_field_code) : ''}` : 'None yet (graduate)'}</dd>
           <dt className="muted">Goals</dt><dd style={{ margin: 0 }}>{(profile.goals || []).map(goalName).join(', ') || '—'}</dd>
           <dt className="muted">Skills</dt><dd style={{ margin: 0 }}>{(profile.skill_codes || []).map(skillName).join(', ') || '—'}</dd>
         </dl>

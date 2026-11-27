@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api/index.js';
-import { docName, typeName } from '../api/reference.js';
+import { docName, typeName, levelName } from '../api/reference.js';
 import { Link } from '../router.jsx';
 import { closesText, ErrorBox, fmtDate, Loading, Ring, Sheet, StatusTag, TopBack, toast, useAsync } from '../components/UI.jsx';
 import { OrgLogo } from '../components/Geo.jsx';
@@ -69,6 +69,7 @@ export default function Detail({ id }) {
         <div className="muted small">{o.org.name} · {o.org.type}</div>
         <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
           <span className="tag">{typeName(o.type)}</span>
+          <span className="tag tag-dark">{levelName(o.level)}</span>
           <span className="tag">{o.duration}</span>
           <span className="tag">{o.stipend}</span>
         </div>

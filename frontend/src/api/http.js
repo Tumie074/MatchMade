@@ -95,3 +95,6 @@ export const resetDemo = async () => {};
 export const getRecruiterOverview = () => call('/recruiter/overview');
 export const setApplicationStatus = (id, body) => call(`/recruiter/applications/${id}/status`, { method: 'POST', body });
 export const postListing = (body) => call('/recruiter/opportunities', { method: 'POST', body });
+export { extractRules } from './engine.js'; // the live API runs the AI extractor; this is a local first pass
+export const previewListing = (rules) => call('/recruiter/pool-preview', { method: 'POST', body: { rules } });
+export const inviteQualified = (id) => call(`/recruiter/opportunities/${id}/invite`, { method: 'POST' });

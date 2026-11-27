@@ -5,7 +5,7 @@ import { navigate } from '../router.jsx';
 import { AREAS, FIELDS, GOALS, INTERESTS, PROVINCES, QUALIFICATIONS, SKILLS, STATUSES } from '../api/reference.js';
 import { ErrorBox, TopBack, toast } from '../components/UI.jsx';
 
-const EMPTY = { name: '', nqf_level: '', qualification_title: '', field_of_study_code: '', average_pct: '', province_code: '', area_code: '', birth_year: '', employment_status: '', skill_codes: [], interests: [], goals: [] };
+const EMPTY = { name: '', nqf_level: '', qualification_title: '', field_of_study_code: '', average_pct: '', province_code: '', area_code: '', birth_year: '', employment_status: '', skill_codes: [], interests: [], goals: [], experience_years: 0, experience_field_code: '' };
 
 export default function Profile({ editing }) {
   const { profile, setProfile } = useApp();
@@ -31,7 +31,7 @@ export default function Profile({ editing }) {
     if (avg != null && (avg < 0 || avg > 100)) return setErr(new Error('Average must be between 0 and 100.'));
     setBusy(true);
     try {
-      const saved = await api.putProfile({ ...f, nqf_level: Number(f.nqf_level), birth_year: by, average_pct: avg });
+      const saved = await api.putProfile({ ...f, nqf_level: Number(f.nqf_level), birth_year: by, average_pct: avg, experience_years: Number(f.experience_years || 0), experience_field_code: f.experience_years ? f.experience_field_code || null : null });
       setProfile(saved);
       toast(editing ? 'Profile updated — matches refreshed' : 'Profile saved');
       navigate('/home');
@@ -106,6 +106,22 @@ export default function Profile({ editing }) {
             ))}
           </div>
         </fieldset>
+
+        <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
+          <label className="field grow"><span>Work experience</span>
+            <select className="select" value={f.experience_years ?? 0} onChange={(e) => setF({ ...f, experience_years: Number(e.target.value) })}>
+              <option value={0}>None yet</option>
+              {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n === 6 ? '6+ years' : `${n} ${n === 1 ? 'year' : 'years'}`}</option>)}
+            </select>
+            <small>Internships, learnerships and part-time work count.</small>
+          </label>
+          <label className="field grow"><span>In which field?</span>
+            <select className="select" value={f.experience_field_code || ''} onChange={set('experience_field_code')} disabled={!f.experience_years}>
+              <option value="">{f.experience_years ? 'Choose…' : '—'}</option>
+              {FIELDS.filter((x) => x.parent).map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+            </select>
+          </label>
+        </div>
 
         <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
           <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>Skills &amp; certificates I already have</legend>

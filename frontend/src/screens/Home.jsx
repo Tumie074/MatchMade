@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../api/index.js';
 import { useApp } from '../App.jsx';
 import { Link } from '../router.jsx';
-import { areaName, fieldName, provinceName, typeName, INTERESTS } from '../api/reference.js';
+import { areaName, fieldName, provinceName, typeName, INTERESTS, LEVELS, levelName } from '../api/reference.js';
 import { closesText, daysUntil, DataMeter, ErrorBox, Loading, Ring, toast, useAsync } from '../components/UI.jsx';
 import { OrgLogo, GeoCorner } from '../components/Geo.jsx';
 import * as Ic from '../components/Icons.jsx';
@@ -19,6 +19,7 @@ export default function Home({ savedOnly }) {
   const unlock = useAsync(() => (savedOnly ? Promise.resolve([]) : api.getUnlock()), [savedOnly]);
   const [tab, setTab] = useState('yes');
   const [type, setType] = useState('all');
+  const [level, setLevel] = useState('all');
 
   const all = matches.data || [];
   const groups = useMemo(() => ({
@@ -28,7 +29,7 @@ export default function Home({ savedOnly }) {
     saved: all.filter((m) => m.saved),
   }), [all]);
 
-  const list = (savedOnly ? groups.saved : groups[tab]).filter((m) => type === 'all' || m.opportunity.type === type);
+  const list = (savedOnly ? groups.saved : groups[tab]).filter((m) => (type === 'all' || m.opportunity.type === type) && (level === 'all' || m.opportunity.level === level));
   const urgent = groups.yes.filter((m) => daysUntil(m.opportunity.closes_on) <= 3);
   const lowReady = groups.yes.filter((m) => m.readiness_pct < 100).sort((a, b) => daysUntil(a.opportunity.closes_on) - daysUntil(b.opportunity.closes_on))[0];
   const expired = lowReady?.checklist.find((c) => c.status === 'expired');
@@ -108,6 +109,11 @@ export default function Home({ savedOnly }) {
               <button key={k} className="chip" aria-pressed={type === k} onClick={() => setType(k)}>{l}</button>
             ))}
           </div>
+          <div className="chips" role="group" aria-label="Filter by role level">
+            {[['all', 'Any level'], ...LEVELS.map((l) => [l.code, `${l.name} · ${l.hint}`])].map(([k, l]) => (
+              <button key={k} className="chip" aria-pressed={level === k} onClick={() => setLevel(k)}>{l}</button>
+            ))}
+          </div>
           {!savedOnly && tab === 'near' && <p className="small muted" style={{ margin: 0 }}>You meet every rule except one. Many of these can be unlocked with a short course.</p>}
           {!savedOnly && tab === 'check' && <p className="small muted" style={{ margin: 0 }}>We couldn't decide one rule from your profile. Open the listing to see which one.</p>}
           {list.length === 0 && <div className="empty">{savedOnly ? 'Nothing liked yet. Tap the heart on any opportunity.' : 'Nothing here yet.'}</div>}
@@ -139,7 +145,7 @@ export function MatchCard({ m, onChange }) {
           <OrgLogo name={o.org.name} onBrand={hero} />
           <div className="grow">
             <div className="small" style={{ fontWeight: 650 }}>{o.org.name}</div>
-            <div className={`tiny ${hero ? '' : 'muted'}`} style={hero ? { opacity: 0.8 } : {}}>{typeName(o.type)} · {o.stipend}</div>
+            <div className={`tiny ${hero ? '' : 'muted'}`} style={hero ? { opacity: 0.8 } : {}}>{typeName(o.type)} · {levelName(o.level)} · {o.stipend}</div>
           </div>
           {m.result === 'yes' && <Ring pct={m.readiness_pct} light={hero} />}
         </div>
