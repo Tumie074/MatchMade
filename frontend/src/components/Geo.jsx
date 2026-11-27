@@ -1,7 +1,7 @@
 // Geometric "doors" artwork drawn in SVG: a few hundred bytes instead of a photo.
-// Palette: brand purple, plum, forest, mint, cream.
+// Palette: navy, sky blues, cream.
 
-const C = { brand: '#5a4ff3', plum: '#5b1a5e', forest: '#1f3d3a', mint: '#a8d5cb', cream: '#faf6ee', ink: '#16152b' };
+const C = { brand: '#0e1f44', plum: '#3d6fa8', forest: '#1d3e73', mint: '#bcdcf4', cream: '#f3f8fc', ink: '#0c1730' };
 
 // Arched doorway, optionally open (a figure walks through).
 function Door({ x, y, w, h, fill, open, inner = C.cream }) {
@@ -73,7 +73,7 @@ export function LogoMark({ size = 34 }) {
   );
 }
 
-const ORG_COLORS = [[C.forest, C.mint], [C.plum, '#f3d9f2'], [C.brand, '#fff'], ['#e9e6ff', C.brand], [C.mint, C.forest], ['#ffe9c7', '#8a4b00']];
+const ORG_COLORS = [[C.forest, C.mint], [C.plum, '#e6f1fb'], [C.brand, '#fff'], ['#e6f1fb', C.brand], [C.mint, C.forest], ['#ffe9c7', '#8a4b00']];
 export function OrgLogo({ name, onBrand }) {
   const initials = name.split(/\s+/).filter((w) => /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('');
   let h = 0;
@@ -100,7 +100,7 @@ export function DoorMap({ cert, skills, opens }) {
   const doorX = 236;
   const lines = twoLines(cert);
   return (
-    <svg viewBox={`0 0 300 ${h}`} width="100%" role="img" aria-label={`${cert} teaches ${skills.join(', ')} and opens ${opens.length} opportunities: ${opens.map((o) => o.title).join(', ')}`}>
+    <svg viewBox={`0 0 300 ${h}`} width="100%" className="doormap" role="img" aria-label={`${cert} teaches ${skills.join(', ')} and opens ${opens.length} opportunities: ${opens.map((o) => o.title).join(', ')}`}>
       {opens.map((o, i) => {
         const y = 12 + i * rowH + rowH / 2 + 6;
         return <path key={o.id} d={`M172 ${midY}C206 ${midY} 206 ${y} ${doorX - 4} ${y}`} stroke={C.brand} strokeWidth="2" fill="none" strokeDasharray="4 4" />;

@@ -52,6 +52,7 @@ export default function Home({ savedOnly }) {
       {matches.loading && <Loading />}
       {matches.error && <ErrorBox error={matches.error} />}
 
+      <div className="home-top">
       {!matches.loading && !savedOnly && (
         <section className="card-hero" aria-label="Your door status">
           <GeoCorner size={110} style={{ position: 'absolute', right: -26, top: -26, opacity: 0.9 }} />
@@ -92,6 +93,7 @@ export default function Home({ savedOnly }) {
           )}
         </section>
       )}
+      </div>
 
       {!matches.loading && (
         <section className="stack" aria-label="Opportunities">
@@ -117,7 +119,9 @@ export default function Home({ savedOnly }) {
           {!savedOnly && tab === 'near' && <p className="small muted" style={{ margin: 0 }}>You meet every rule except one. Many of these can be unlocked with a short course.</p>}
           {!savedOnly && tab === 'check' && <p className="small muted" style={{ margin: 0 }}>We couldn't decide one rule from your profile. Open the listing to see which one.</p>}
           {list.length === 0 && <div className="empty">{savedOnly ? 'Nothing liked yet. Tap the heart on any opportunity.' : 'Nothing here yet.'}</div>}
-          {list.map((m) => <MatchCard key={m.opportunity_id} m={m} onChange={matches.reload} />)}
+          <div className="match-grid">
+            {list.map((m) => <MatchCard key={m.opportunity_id} m={m} onChange={matches.reload} />)}
+          </div>
         </section>
       )}
       <div className="center"><DataMeter /></div>

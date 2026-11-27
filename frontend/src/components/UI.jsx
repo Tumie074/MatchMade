@@ -1,3 +1,4 @@
+import { LogoMark } from './Geo.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useRoute } from '../router.jsx';
 import * as Ic from './Icons.jsx';
@@ -54,6 +55,7 @@ export function BottomNav() {
   ];
   return (
     <nav className="nav" aria-label="Main">
+      <Link to="/home" className="nav-brand"><LogoMark size={28} />Match Made</Link>
       {items.map(([to, label, Icon]) => (
         <Link key={to} to={to} aria-current={path === to || (to === '/settings' && path === '/documents') ? 'page' : undefined}><Icon />{label}</Link>
       ))}

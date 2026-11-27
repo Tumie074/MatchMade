@@ -61,6 +61,7 @@ export default function App() {
 
   useEffect(() => {
     document.getElementById('root')?.classList.toggle('wide', path === '/admin' || path === '/recruiter');
+    document.getElementById('root')?.classList.toggle('landing', path === '/');
   }, [path]);
 
   if (boot || redirect) return <Loading />;
@@ -86,9 +87,9 @@ export default function App() {
 
   return (
     <Ctx.Provider value={ctx}>
-      <DemoBanner />
+      {path !== '/' && <DemoBanner />}
       <OfflineBanner />
-      <main id="main">
+      <main id="main" className={nav && user?.role === 'youth' ? 'with-nav' : ''}>
         <Suspense fallback={<Loading />}>{screen}</Suspense>
       </main>
       {nav && user?.role === 'youth' && <BottomNav />}
