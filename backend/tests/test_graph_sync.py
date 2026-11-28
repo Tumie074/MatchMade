@@ -49,7 +49,7 @@ def test_published_listings_are_mirrored_with_rules_and_concepts(session_factory
     session = FakeSession()
     with session_factory() as db:
         ok, failed = process_outbox(session, db)
-        assert (ok, failed) == (12, 0)  # every live demo listing
+        assert (ok, failed) == (15, 0)  # every live demo listing, 3 of them a partner's
         assert {r.status for r in db.scalars(select(GraphSyncOutbox))} == {"processed"}
     rules = [p for q, p in session.log if q.startswith("MATCH (v:AdvertVersion") and "HAS_RULE" in q]
     every_rule = [r for p in rules for r in p["rules"]]
@@ -64,11 +64,11 @@ def test_published_listings_are_mirrored_with_rules_and_concepts(session_factory
 def test_failures_are_recorded_and_retried(session_factory):
     with session_factory() as db:
         ok, failed = process_outbox(FakeSession(fail=True), db)
-        assert ok == 0 and failed == 12
+        assert ok == 0 and failed == 15
         row = db.scalars(select(GraphSyncOutbox)).first()
         assert row.status == "failed" and row.attempt_count == 1 and "Neo4j is down" in row.last_error
         ok, failed = process_outbox(FakeSession(), db)
-        assert (ok, failed) == (12, 0)
+        assert (ok, failed) == (15, 0)
 
 
 def test_hiding_a_listing_reaches_the_graph(client, thandi, admin, session_factory):

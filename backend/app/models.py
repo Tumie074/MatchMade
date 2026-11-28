@@ -36,6 +36,7 @@ SCHEMA = "app"
 TextList = JSON().with_variant(ARRAY(Text), "postgresql")
 Json = JSON().with_variant(JSONB, "postgresql")
 IntList = JSON().with_variant(ARRAY(SmallInteger), "postgresql")
+NullableJson = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")  # None -> SQL NULL
 
 
 def now() -> datetime:
@@ -152,6 +153,11 @@ class Opportunity(Base):
     ends_on: Mapped[date | None] = mapped_column(Date)
     mode: Mapped[str | None] = mapped_column(Text)
     cost_zar: Mapped[int] = mapped_column(Integer, default=0)
+    # 004
+    level: Mapped[str | None] = mapped_column(Text)  # graduate, junior, intermediate
+    pay: Mapped[str | None] = mapped_column(Text)
+    duration: Mapped[str | None] = mapped_column(Text)
+    invited_count: Mapped[int] = mapped_column(Integer, default=0)
 
     versions: Mapped[list[AdvertVersion]] = relationship(back_populates="opportunity", order_by="AdvertVersion.version")
     current: Mapped[AdvertVersion | None] = relationship(
@@ -333,6 +339,32 @@ class MatchResult(Base):
     rules_failed: Mapped[list[str]] = mapped_column(Json, default=list)
     readiness_pct: Mapped[float | None] = mapped_column(Numeric(5, 2, asdecimal=False))
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Application(Base):
+    """A young person's application to a listing (004). Partners must give feedback to close it."""
+
+    __tablename__ = "applications"
+    __table_args__ = (UniqueConstraint("user_id", "opportunity_id"), {"schema": SCHEMA})
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"))
+    opportunity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(f"{SCHEMA}.opportunities.id", ondelete="RESTRICT"), index=True)
+    advert_version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, default="submitted")
+    applicant_name: Mapped[str] = mapped_column(Text)
+    applicant_area: Mapped[str | None] = mapped_column(Text)
+    rules_met: Mapped[int] = mapped_column(SmallInteger, default=0)
+    rules_total: Mapped[int] = mapped_column(SmallInteger, default=0)
+    readiness_pct: Mapped[int] = mapped_column(SmallInteger, default=0)
+    history: Mapped[list[str]] = mapped_column(TextList, default=list)
+    interview: Mapped[Any] = mapped_column(NullableJson, nullable=True)
+    feedback: Mapped[Any] = mapped_column(NullableJson, nullable=True)
+    applied_on: Mapped[date] = mapped_column(Date, default=date.today)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+    opportunity: Mapped[Opportunity] = relationship()
 
 
 class GraphSyncOutbox(Base):

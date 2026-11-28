@@ -97,7 +97,9 @@ export function OfflineBanner() {
     addEventListener('online', on); addEventListener('offline', offf);
     return () => { removeEventListener('online', on); removeEventListener('offline', offf); };
   }, []);
-  return off ? <div className="offline" role="status">You're offline — showing your saved opportunities.</div> : null;
+  if (!off) return null;
+  // Saved items only stay viewable offline in DEMO mode, where the offline helper (service worker) runs.
+  return <div className="offline" role="status">{DEMO ? "You're offline — showing your saved opportunities." : "You're offline. Reconnect to load your matches and save changes."}</div>;
 }
 
 let toastSet = null;

@@ -41,6 +41,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .page { padding: 18px 18px 104px; }
+/* .page { max-width: 1640px; margin: 0 auto; padding: 36px 56px 64px; } */
 .page.no-nav { padding-bottom: 32px; }
 h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -.01em; }
 .display { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
@@ -366,7 +367,7 @@ h1, h2, h3, .display, .h2, .h3, .match-title { font-weight: 560; letter-spacing:
 .home-top { display: contents; }
 @media (min-width: 860px) {
   #root, #root.wide { max-width: none; box-shadow: none; background: transparent; }
-  .page { max-width: 1120px; margin: 0 auto; padding: 36px 44px 64px; }
+  .page { max-width: 1640px; margin: 0 auto; padding: 36px 56px 64px; }
   .page.no-nav { max-width: 640px; padding-top: 48px; }
   #root.wide .page.no-nav { max-width: 1180px; }
   main.with-nav { margin-left: 248px; }
@@ -382,10 +383,10 @@ h1, h2, h3, .display, .h2, .h3, .match-title { font-weight: 560; letter-spacing:
   .home-top > .card-hero { padding: 32px; display: flex; flex-direction: column; justify-content: end; min-height: 230px; }
   .home-top > .stack { display: grid; gap: 16px; align-content: stretch; }
   .home-top > .stack > * + * { margin-top: 0 !important; }
-  .match-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 18px; }
+    .match-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 18px; }
   .tabs { max-width: 560px; }
   .chips { flex-wrap: wrap; overflow: visible; }
-  .sticky-cta { max-width: 1120px; padding-left: 44px; padding-right: 44px; justify-content: flex-end; }
+  .sticky-cta { max-width: 1640px; padding-left: 56px; padding-right: 56px; justify-content: flex-end; }
   .sticky-cta > * { max-width: 420px; }
   .sheet { max-width: 560px; border-radius: 26px; margin-bottom: 40px; }
   .sheet-bg { align-items: center; }

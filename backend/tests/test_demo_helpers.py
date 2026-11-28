@@ -19,7 +19,7 @@ def test_ive_done_this_unlocks_in_one_call(client, thandi):
     assert res.status_code == 200
     body = res.json()
     assert {"Cloud Engineering Internship", "Data Analyst Internship"} <= titles(body["qualify"])
-    assert body["summary"].startswith("You qualify for 9 ")
+    assert body["summary"].startswith("You qualify for 10 ")
     # Uses DEMO_TODAY, so the graduate programme (closes 20 Nov) is still there.
     assert "IT Graduate Programme 2027" in titles(body["qualify"])
     # Stored with the official spelling, only once.
@@ -31,7 +31,7 @@ def test_undo_certificate(client, thandi):
     client.post("/me/certificates", json={"name": "Cloud Fundamentals"}, headers=thandi)
     body = client.delete("/me/certificates/Cloud Fundamentals", headers=thandi).json()
     assert "Cloud Engineering Internship" not in titles(body["qualify"])
-    assert body["summary"].startswith("You qualify for 7 ")
+    assert body["summary"].startswith("You qualify for 8 ")
 
 
 def test_certificate_needs_sign_in(client):

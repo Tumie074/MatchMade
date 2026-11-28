@@ -133,6 +133,14 @@ def _join(items: list[str], word: str = "or") -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {word} {items[-1]}"
 
 
+def _years(months: int) -> str:
+    """36 -> '3 years', 18 -> '18 months' (whole years read better when they fit)."""
+    if months and months % 12 == 0:
+        y = months // 12
+        return f"{y} year" if y == 1 else f"{y} years"
+    return f"{months} month" if months == 1 else f"{months} months"
+
+
 def _unknown(field_name: str, need: str, label: str) -> RuleCheck:
     return RuleCheck(field_name, UNKNOWN, f"{need}; add your {label} to your profile to check.", missing=label)
 
@@ -205,6 +213,13 @@ def check_rule(rule: RuleData, p: ProfileData, today: date) -> RuleCheck:
         ok = p.experience_months <= v
         return RuleCheck(f, PASS if ok else FAIL, f"{need}; you have {p.experience_months}.")
 
+    if f == "min_experience_months":
+        need = f"Needs at least {_years(v)} of work experience"
+        if p.experience_months is None:
+            return _unknown(f, need, "work experience")
+        ok = p.experience_months >= v
+        return RuleCheck(f, PASS if ok else FAIL, f"{need}; you have {_years(p.experience_months)}.")
+
     if f == "no_previous_graduate_programme":
         need = "Only for people who have never been on a graduate programme"
         if p.been_on_graduate_programme is None:
@@ -254,7 +269,7 @@ def check_document(req: DocRequirement, docs: list[DocumentData], today: date, d
 RULE_KIND = {  # engine field -> the app's rule kind
     "field_of_study": "FIELD", "qualification": "QUALIFICATION", "min_average": "MIN_AVERAGE",
     "employment": "EMPLOYMENT", "location": "LOCATION", "age_range": "AGE_RANGE", "skill": "SKILL",
-    "certificate": "SKILL", "max_experience_months": "EXPERIENCE",
+    "certificate": "SKILL", "max_experience_months": "EXPERIENCE", "min_experience_months": "EXPERIENCE",
     "no_previous_graduate_programme": "PROGRAMME_HISTORY",
 }
 STATUS_WORD = {"unemployed": "Unemployed", "employed": "Employed", "student": "Student",
@@ -351,6 +366,12 @@ def describe(rule: RuleData, p: ProfileData, c: RuleCheck, today: date) -> RuleC
             c.user_value = f"{p.experience_months} months"
             c.evidence = [f"You have {p.experience_months} months' experience",
                           "within the limit" if ok else f"more than the {v} months allowed"]
+    elif f == "min_experience_months":
+        c.label, c.badge = f"{_years(v)}+ work experience", f"{_years(v)}+ exp."
+        if p.experience_months is not None:
+            c.user_value = _years(p.experience_months)
+            c.evidence = [f"You have {_years(p.experience_months)} of experience",
+                          "enough for this role" if ok else f"{_years(v - p.experience_months)} short of {_years(v)}"]
     elif f == "no_previous_graduate_programme":
         c.label, c.badge = "Never been on a graduate programme", "First programme"
         if p.been_on_graduate_programme is not None:

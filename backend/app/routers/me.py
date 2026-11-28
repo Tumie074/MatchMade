@@ -13,6 +13,7 @@ from ..config import get_settings
 from ..db import get_db
 from ..engine.matching import NQF, NQF_TO_NAME
 from ..models import (
+    Application,
     ConsentRecord,
     Document,
     MatchResult,
@@ -128,13 +129,15 @@ def put_profile(body: ProfileIn, user: User = Depends(consented_youth), db: Sess
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_account(user: User = Depends(youth_user), db: Session = Depends(get_db)) -> Response:
-    """POPIA deletion (FR-03): personal data is deleted and the account is anonymised.
+    """POPIA deletion (FR-03): personal data (including applications partners could see) is deleted
+    and the account is anonymised.
 
     Kept without personal details: the consent record (marked revoked, as proof of what was agreed)
     and any scam reports (so a listing doesn't reappear). The person can no longer sign in.
     """
     uid = user.id
     db.execute(delete(MatchResult).where(MatchResult.user_id == uid))
+    db.execute(delete(Application).where(Application.user_id == uid))  # partners stop seeing them
     for item in db.scalars(select(SavedItem).where(SavedItem.user_id == uid)):
         db.delete(item)  # reminders go with it
     db.execute(delete(Document).where(Document.user_id == uid))
@@ -161,6 +164,10 @@ def export_my_data(user: User = Depends(youth_user), db: Session = Depends(get_d
         "profile": _profile_out(user.profile, db).model_dump(mode="json") if user.profile else None,
         "documents": [DocumentOut.model_validate(d).model_dump(mode="json") for d in user.documents],
         "saved": [str(s.opportunity_id) for s in user.saved],
+        "applications": [{"opportunity_id": str(a.opportunity_id), "status": a.status,
+                          "applied_on": a.applied_on.isoformat(), "shared_name": a.applicant_name,
+                          "shared_area": a.applicant_area, "interview": a.interview, "feedback": a.feedback}
+                         for a in db.scalars(select(Application).where(Application.user_id == user.id))],
         "consents": [{"purpose": c.purpose, "policy_version": c.policy_version,
                       "granted_at": c.granted_at.isoformat(),
                       "revoked_at": c.revoked_at.isoformat() if c.revoked_at else None} for c in consents],

@@ -336,7 +336,44 @@ Undo (handy in rehearsals): `DELETE /me/certificates/Cloud Fundamentals`.
 }
 ```
 
+## 5. Recruiter portal and applications
+
+Partner accounts have role `partner` (the app calls it "recruiter") and belong to one partner organisation.
+Partners only ever see **counts** of candidates, until a person applies and agrees to share their profile
+with that partner (`POST /consent` with `consent_type: "partner_share"` and the listing id).
+
+| Who | Call | What it does |
+| --- | --- | --- |
+| Youth | `POST /me/applications/{opportunity_id}` | "I've applied". Partner listings need `partner_share` consent first (409 otherwise). |
+| Youth | `GET /me/applications` | Every tracked application, with `interview`, `feedback`, `feedback_due_on`, `overdue`. |
+| Partner | `GET /partner/overview` | Listings, pre-screened applicants, anonymous pool counts, feedback stats, `can_post`. |
+| Partner | `POST /partner/preview` `{rules}` | How many candidates already qualify for these rules (counts only). |
+| Partner | `POST /partner/listings` | Post a role. Goes live at once. 409 while feedback is overdue; 422 if the advert asks for money. |
+| Partner | `POST /partner/listings/{id}/invite` | Records an invite to everyone who qualifies (delivery comes with the notification worker). |
+| Partner | `POST /partner/applications/{id}/status` | `shortlisted`, `interview` (date + Teams/Meet link or address), or `unsuccessful` / `successful` (feedback: a reason + 40 characters). |
+
+Feedback is due `FEEDBACK_DUE_DAYS` (default 7) after the listing closes. Rules use the engine's fields, plus
+`min_experience_months` (operator `gte`):
+
+```json
+POST /partner/listings
+{
+  "title": "Junior Data Engineer", "type": "job", "level": "junior", "closes_on": "2026-12-10",
+  "pay": "R25 000 / month",
+  "rules": [
+    {"field": "field_of_study", "operator": "in", "value": ["Computer Science"]},
+    {"field": "qualification", "operator": "gte", "value": "degree"},
+    {"field": "min_experience_months", "operator": "gte", "value": 12},
+    {"field": "location", "operator": "in", "value": ["Gauteng"]},
+    {"field": "skill", "operator": "has", "value": "python"}
+  ]
+}
+```
+
 ## Demo rehearsal
 
 Reset everything between runs (from `backend/`): `python -m app.seed --reset --yes`.
 Demo user: `thandi@demo.matchmade.local` / `thandi-demo-2026`.
+Demo recruiter: `recruiter@demo.matchmade.local` / `recruiter-demo-2026` (Khanyisa Skills Institute, fictional).
+Its Data Capturer Learnership has closed with 3 applicants still waiting for feedback, so posting is locked
+until the recruiter replies. That's the feedback promise in action.

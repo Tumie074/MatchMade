@@ -122,7 +122,8 @@ def _rule_row(db: Session, r) -> dict:
     row = {"id": str(r.id), "kind": r.kind, "operator": r.operator, "value_json": json.dumps(v),
            "confidence": float(r.confidence), "reviewed": bool(r.reviewed),
            "fields": [], "nqf": None, "statuses": [], "provinces": [], "skill": None, "certificate": None,
-           "min_average": None, "age_min": None, "age_max": None, "max_experience_months": None}
+           "min_average": None, "age_min": None, "age_max": None, "max_experience_months": None,
+           "min_experience_months": None}
     if r.kind == "field_of_study":
         row["fields"] = _field_codes(db, list(v))
     elif r.kind == "qualification":
@@ -141,6 +142,8 @@ def _rule_row(db: Session, r) -> dict:
         row["age_min"], row["age_max"] = v[0], v[1]
     elif r.kind == "max_experience_months":
         row["max_experience_months"] = v
+    elif r.kind == "min_experience_months":
+        row["min_experience_months"] = v
     return row
 
 
@@ -174,7 +177,8 @@ UNWIND $rules AS r
 MERGE (rule:Rule {id: r.id})
 SET rule.kind = r.kind, rule.operator = r.operator, rule.value_json = r.value_json,
     rule.confidence = r.confidence, rule.reviewed = r.reviewed, rule.min_average = r.min_average,
-    rule.age_min = r.age_min, rule.age_max = r.age_max, rule.max_experience_months = r.max_experience_months
+    rule.age_min = r.age_min, rule.age_max = r.age_max, rule.max_experience_months = r.max_experience_months,
+    rule.min_experience_months = r.min_experience_months
 MERGE (v)-[:HAS_RULE]->(rule)
 FOREACH (code IN r.fields | MERGE (f:FieldOfStudy {code: code}) MERGE (rule)-[:ON_FIELD]->(f))
 FOREACH (n IN CASE WHEN r.nqf IS NULL THEN [] ELSE [r.nqf] END |

@@ -13,11 +13,12 @@ def test_json_sign_in_and_logout(client):
 
 def test_consent_list_and_partner_share(client, thandi):
     consents = client.get("/consent", headers=thandi).json()
-    assert [c["consent_type"] for c in consents] == ["popia"]
+    # The demo seed has Thandi sharing her profile with the partner she applied to.
+    assert [c["consent_type"] for c in consents] == ["popia", "partner_share"]
     opp = client.get("/me/matches", headers=thandi).json()["qualify"][0]["opportunity"]
     client.post("/consent", json={"consent_type": "partner_share", "opportunity_id": opp["id"]}, headers=thandi)
     shared = [c for c in client.get("/consent", headers=thandi).json() if c["consent_type"] == "partner_share"]
-    assert shared[0]["opportunity_id"] == opp["id"]
+    assert opp["id"] in {c["opportunity_id"] for c in shared}
 
 
 def test_profile_extra_fields_and_partial_save(client, thandi):

@@ -8,19 +8,32 @@ from datetime import date, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..config import get_settings, today
 from ..db import get_db
 from ..engine.matching import CHECK, FAIL, YES
 from ..engine.unlock import StepCandidate, rank_steps
-from ..models import Certificate, ListingDecision, Profile, NotificationPreference, Opportunity, Reminder, Report, SavedItem, User
+from ..models import (
+    Application,
+    Certificate,
+    ConsentRecord,
+    ListingDecision,
+    NotificationPreference,
+    Opportunity,
+    Profile,
+    Reminder,
+    Report,
+    SavedItem,
+    User,
+)
 from ..schemas import (
     CertificateIn,
     GraphEdgeOut,
     GraphNodeOut,
     MatchesOut,
     MatchOut,
+    MyApplicationOut,
     OppType,
     OpportunitySummary,
     ReportIn,
@@ -31,11 +44,12 @@ from ..schemas import (
 )
 from ..security import consented_youth
 from ..services import (
-
     document_data,
     enqueue_graph_event,
     evaluate_for_user,
+    feedback_stats,
     is_visible,
+    my_application_out,
     opportunity_data,
     profile_data,
     reminder_dates,
@@ -137,7 +151,54 @@ def opportunity_detail(opp_id: uuid.UUID, user: User = Depends(consented_youth),
     out.advert_text = o.current.advert_text if o.current else None
     out.reported = db.scalar(select(Report.id).where(Report.opportunity_id == o.id,
                                                      Report.user_id == user.id)) is not None
+    mine = db.scalar(select(Application).where(Application.user_id == user.id, Application.opportunity_id == o.id))
+    out.application = my_application_out(mine, now) if mine else None
+    out.feedback_stats = feedback_stats(db, o.partner_id, now) if o.partner_id else None
     return out
+
+
+# ---------- Applications: "I've applied", tracked until the partner gives feedback ----------
+
+@router.get("/me/applications", response_model=list[MyApplicationOut])
+def my_applications(user: User = Depends(consented_youth), db: Session = Depends(get_db),
+                    now: date = Depends(today)) -> list[MyApplicationOut]:
+    """Every application you're tracking, newest first, with interviews and feedback."""
+    apps = db.scalars(select(Application).where(Application.user_id == user.id)
+                      .options(selectinload(Application.opportunity))
+                      .order_by(Application.applied_on.desc()))
+    return [my_application_out(a, now) for a in apps]
+
+
+@router.post("/me/applications/{opp_id}", response_model=MyApplicationOut, status_code=status.HTTP_201_CREATED)
+def mark_applied(opp_id: uuid.UUID, user: User = Depends(consented_youth), db: Session = Depends(get_db),
+                 now: date = Depends(today)) -> MyApplicationOut:
+    """Track an application made on the official portal. For a partner's listing, the person must first agree
+    to share their profile with that partner (BR-13); the partner then sees their name, area and match."""
+    opp = _get_visible(db, opp_id, now)
+    if db.scalar(select(Application.id).where(Application.user_id == user.id,
+                                              Application.opportunity_id == opp.id)) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "You're already tracking this application.")
+    if opp.partner_id is not None and db.scalar(select(ConsentRecord.id).where(
+            ConsentRecord.user_id == user.id, ConsentRecord.purpose == "partner_share",
+            ConsentRecord.opportunity_id == opp.id, ConsentRecord.revoked_at.is_(None))) is None:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"Share your profile with {opp.organisation} first, so they can give you feedback.")
+    [(o, ev)] = evaluate_for_user(db, user, [opp], now)
+    p = user.profile
+    app_row = Application(
+        user_id=user.id, opportunity_id=o.id, advert_version=o.current_advert_version, status="submitted",
+        applicant_name=(p.display_name if p and p.display_name else "Applicant"),
+        applicant_area=p.area if p else None, rules_met=sum(c.status == "pass" for c in ev.checks),
+        rules_total=len(ev.checks), readiness_pct=ev.readiness_pct, history=[], applied_on=now,
+    )
+    db.add(app_row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "You're already tracking this application.") from None
+    db.refresh(app_row)
+    return my_application_out(app_row, now)
 
 
 def _unlock(db: Session, user: User, now: date):

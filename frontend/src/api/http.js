@@ -5,16 +5,18 @@
 //
 // - The access token lives in sessionStorage (cleared when the tab closes) so a page refresh during
 //   a demo doesn't sign you out. Refresh tokens arrive in a later backend release.
-// - Path, calendar and reminders come from the backend's Unlock and saved items. Events, application
-//   tracking and the recruiter portal are demo-mode only for now.
+// - Path, calendar and reminders come from the backend's Unlock, saved items and applications.
+// - The recruiter portal talks to /partner/* (the backend's "partner" role is the app's "recruiter").
+// - Events are demo-mode only for now.
 
 import { AREAS, FIELDS, PROVINCES, areaName, fieldName, provinceName } from './reference.js';
-import * as mock from './mock.js';
 
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'mm-token';
 const DEMO_USER = { email: 'thandi@demo.matchmade.local', password: 'thandi-demo-2026' };
 const DEMO_ADMIN = { email: 'admin@demo.matchmade.local', password: 'admin-demo-2026' };
+const DEMO_RECRUITER = { email: 'recruiter@demo.matchmade.local', password: 'recruiter-demo-2026' };
+const ROLE = { founder: 'youth', partner: 'recruiter' }; // backend role -> the app's role
 
 let accessToken = read();
 function read() { try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; } }
@@ -109,7 +111,7 @@ function opportunityFromApi(o) {
   return {
     id: o.id,
     type: o.type,
-    level: "graduate", // the backend adverts are all entry-level for now
+    level: 'graduate', // replaced below when a partner set the level
     title: o.title,
     org: { name: o.organisation, type: ORG_TYPE[o.type] || 'Organisation' },
     closes_on: o.closes_on || o.starts_on || todayIso(),
@@ -118,8 +120,10 @@ function opportunityFromApi(o) {
     province: o.province,
     source: { name: host(o.official_url) || 'the official source', trusted: !!o.verified_on },
     stipend: o.cost_zar > 0 ? `R${o.cost_zar.toLocaleString('en-ZA')} to attend` : mode || 'Details on advert',
-    duration: dates || o.province || 'National',
-    partner_id: null,
+    duration: o.duration || dates || o.province || 'National',
+    partner_id: o.partner_id || null,
+    ...(o.level ? { level: o.level } : {}),
+    ...(o.pay ? { stipend: o.pay } : {}),
   };
 }
 
@@ -167,26 +171,21 @@ export async function register({ email, password }) {
 }
 export const login = ({ email, password }) => signIn(email, password);
 export const loginAsThandi = () => signIn(DEMO_USER.email, DEMO_USER.password);
-export const loginAsAdmin = async () => { await leaveRecruiterPreview(); return signIn(DEMO_ADMIN.email, DEMO_ADMIN.password); };
-// The backend has no recruiter (partner) API yet, so in live mode the recruiter portal is a preview that
-// runs on the browser demo data. The Recruiter screen shows a "Preview" banner when this is on.
-const PREVIEW_KEY = 'mm-recruiter-preview';
-const inPreview = () => { try { return sessionStorage.getItem(PREVIEW_KEY) === '1'; } catch { return false; } };
-async function leaveRecruiterPreview() { if (inPreview()) { try { sessionStorage.removeItem(PREVIEW_KEY); } catch { /* ignore */ } await mock.logout(); } }
-export const recruiterPreview = inPreview;
+export const loginAsAdmin = () => signIn(DEMO_ADMIN.email, DEMO_ADMIN.password);
 export async function loginAsRecruiter() {
-  keep(null);
-  try { sessionStorage.setItem(PREVIEW_KEY, '1'); } catch { /* ignore */ }
-  return mock.loginAsRecruiter();
+  try { return await signIn(DEMO_RECRUITER.email, DEMO_RECRUITER.password); }
+  catch (e) {
+    if (e.status === 401) e.message = 'The demo recruiter account is missing on the server. Run: python -m app.seed';
+    throw e;
+  }
 }
 export const resetDemo = () => { throw new Error('On the server, run: python -m app.seed --reset --yes'); };
-export async function logout() { if (inPreview()) { await leaveRecruiterPreview(); return; } await call('/auth/logout', { method: 'POST' }).catch(() => {}); keep(null); }
+export async function logout() { await call('/auth/logout', { method: 'POST' }).catch(() => {}); keep(null); }
 export async function session() {
-  if (inPreview()) return mock.session();
   if (!accessToken) return null;
   try {
     const u = await call('/me');
-    return { user: { id: u.id, email: u.email, role: u.role === 'founder' ? 'youth' : u.role, name: (u.email || '').split('@')[0] } };
+    return { user: { id: u.id, email: u.email, role: ROLE[u.role] || u.role, name: (u.email || '').split('@')[0] } };
   } catch { keep(null); return null; }
 }
 
@@ -213,8 +212,9 @@ export async function getOpportunity(id) {
     version_changes: [],
     partner_consent: consents.some((c) => c.consent_type === 'partner_share' && c.opportunity_id === id),
     reported: m.reported,
-    application: null,
-    feedback_stats: null,
+    applied: !!m.application,
+    application: m.application,
+    feedback_stats: m.feedback_stats,
   };
 }
 export const reportOpportunity = (id, reason) => call(`/opportunities/${id}/reports`, { method: 'POST', body: { reason } });
@@ -270,10 +270,14 @@ export async function getPath() {
   };
 }
 
-// ---------- calendar (from saved items and their reminders) ----------
+// ---------- calendar (saved items and their reminders, interviews, feedback due dates) ----------
 export async function getCalendar() {
-  const saved = await call('/me/saved');
+  const [saved, apps] = await Promise.all([call('/me/saved'), getApplications()]);
   const out = [];
+  for (const a of apps) {
+    if (a.interview) out.push({ id: `i-${a.id}`, date: a.interview.date, time: a.interview.time, kind: 'interview', title: `Interview: ${a.title}`, subtitle: a.interview.place, link: '/applied' });
+    if (!a.feedback && a.feedback_due_on) out.push({ id: `f-${a.id}`, date: a.feedback_due_on, kind: 'feedback', title: `Feedback due: ${a.title}`, subtitle: `${a.org} must reply by today`, link: '/applied' });
+  }
   for (const s of saved) {
     const o = s.opportunity;
     if (!o.closes_on) continue;
@@ -283,21 +287,75 @@ export async function getCalendar() {
       out.push({ id: `r-${o.id}-${d}`, date: d, kind: 'reminder', title: `${n} ${n === 1 ? 'day' : 'days'} left: ${o.title}`, subtitle: 'Reminder', link: `/opp/${o.id}` });
     }
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date));
+  return out.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
 }
 export const getEvents = async () => [];
 export const like = async () => {};
 export const unlike = async () => {};
 
-// ---------- applications & recruiter (demo mode only for now) ----------
-export const getApplications = async () => [];
-export const markApplied = async () => { throw new Error('Application tracking arrives with partner accounts. For now, apply on the official portal.'); };
+// ---------- applications (applicant side) ----------
+export const getApplications = () => call('/me/applications');
+export const markApplied = (id) => call(`/me/applications/${id}`, { method: 'POST' });
+
+// ---------- recruiter (partner) portal ----------
+// The Post-a-role form builds rules in the app's shape (reference codes); the backend stores names.
+function ruleToApi(r) {
+  switch (r.kind) {
+    case 'FIELD': return { field: 'field_of_study', operator: 'in', value: r.targets.map(fieldName) };
+    case 'QUALIFICATION': return { field: 'qualification', operator: 'gte', value: NQF_NAME[r.min_nqf] };
+    case 'MIN_AVERAGE': return { field: 'min_average', operator: 'gte', value: Number(r.min_average) };
+    case 'EMPLOYMENT': return { field: 'employment', operator: 'in', value: r.targets };
+    case 'LOCATION': return { field: 'location', operator: 'in', value: uniq(r.targets.map((t) => provinceName(AREAS.find((a) => a.code === t)?.province || t))) };
+    case 'AGE_RANGE': return { field: 'age_range', operator: 'between', value: [r.age_min ?? null, r.age_max ?? null] };
+    case 'SKILL': return { field: 'skill', operator: 'has', value: r.skill };
+    // The backend profile holds total experience only, so "in <field>" can't be checked and is left out.
+    case 'EXPERIENCE': return { field: 'min_experience_months', operator: 'gte', value: Number(r.min_years) * 12 };
+    default: throw new Error(`This requirement can't be posted yet: ${r.kind}`);
+  }
+}
+function ruleFromApi(r) {
+  const v = r.value;
+  const base = { id: r.id };
+  switch (r.field) {
+    case 'field_of_study': return { ...base, kind: 'FIELD', targets: v.map((n) => byName(FIELDS, n)?.code || n) };
+    case 'qualification': return { ...base, kind: 'QUALIFICATION', min_nqf: typeof v === 'number' ? v : NQF_LEVEL[v] };
+    case 'min_average': return { ...base, kind: 'MIN_AVERAGE', min_average: v };
+    case 'employment': return { ...base, kind: 'EMPLOYMENT', targets: v };
+    case 'location': return { ...base, kind: 'LOCATION', targets: v.map((n) => byName(PROVINCES, n)?.code || n) };
+    case 'skill': return { ...base, kind: 'SKILL', skill: v };
+    case 'min_experience_months': return { ...base, kind: 'EXPERIENCE', min_years: Math.round(v / 12) };
+    case 'age_range': if (v[0] != null && v[1] != null) return { ...base, kind: 'AGE_RANGE', age_min: v[0], age_max: v[1] };
+    // falls through: an open-ended age range reads better as plain text
+    default: return { ...base, kind: ruleText(r) }; // ruleLabel() shows the kind as-is when it doesn't know it
+  }
+}
+const areaCode = (name) => byName(AREAS, name)?.code || name || '';
+
+export async function getRecruiterOverview() {
+  const o = await call('/partner/overview');
+  return {
+    ...o,
+    listings: o.listings.map((l) => ({
+      ...l,
+      rules: l.rules.map(ruleFromApi),
+      applicants: l.applicants.map((a) => ({ ...a, applicant: { ...a.applicant, area: areaCode(a.applicant.area) } })),
+    })),
+  };
+}
+export async function previewListing(rules) {
+  try { return await call('/partner/preview', { method: 'POST', body: { rules: rules.map(ruleToApi) } }); }
+  catch { return null; } // the live count is a hint; the form still works without it
+}
+export function postListing(f) {
+  return call('/partner/listings', {
+    method: 'POST',
+    body: { title: f.title, type: f.type, level: f.level, closes_on: f.closes_on, rules: f.rules.map(ruleToApi), advert_text: f.advert || '', pay: f.pay || null },
+  });
+}
+export const inviteQualified = (id) => call(`/partner/listings/${id}/invite`, { method: 'POST' });
+export const setApplicationStatus = (id, { status, feedback, interview }) =>
+  call(`/partner/applications/${id}/status`, { method: 'POST', body: { status, feedback: feedback || null, interview: interview || null } });
 export { extractRules } from './engine.js'; // the live API runs the AI extractor; this is a local first pass
-export const previewListing = (...a) => mock.previewListing(...a);
-export const inviteQualified = (...a) => mock.inviteQualified(...a);
-export const getRecruiterOverview = (...a) => mock.getRecruiterOverview(...a);
-export const postListing = (...a) => mock.postListing(...a);
-export const setApplicationStatus = (...a) => mock.setApplicationStatus(...a);
 
 // ---------- reminders & privacy ----------
 export const getPrefs = () => call('/me/notification-preferences');
@@ -316,13 +374,14 @@ function ruleText(r) {
     case 'location': return `Lives in ${v.join(' or ')}`;
     case 'age_range': return v[0] != null && v[1] != null ? `Aged ${v[0]}–${v[1]}` : v[1] != null ? `Aged ${v[1]} or younger` : `Aged ${v[0]} or older`;
     case 'max_experience_months': return `At most ${v} months' experience`;
+    case 'min_experience_months': return v % 12 ? `At least ${v} months' experience` : `At least ${v / 12} ${v === 12 ? 'year' : 'years'}' experience`;
     case 'no_previous_graduate_programme': return 'Never been on a graduate programme';
     case 'skill': return `Skill: ${v.replace(/_/g, ' ')}`;
     case 'certificate': return `Certificate: ${v}`;
     default: return `${r.field}: ${JSON.stringify(v)}`;
   }
 }
-const KIND = { field_of_study: 'FIELD', qualification: 'NQF', min_average: 'AVERAGE', employment: 'STATUS', location: 'LOCATION', age_range: 'AGE', max_experience_months: 'EXPERIENCE', no_previous_graduate_programme: 'FIRST TIME', skill: 'SKILL', certificate: 'CERTIFICATE' };
+const KIND = { min_experience_months: 'EXPERIENCE', field_of_study: 'FIELD', qualification: 'NQF', min_average: 'AVERAGE', employment: 'STATUS', location: 'LOCATION', age_range: 'AGE', max_experience_months: 'EXPERIENCE', no_previous_graduate_programme: 'FIRST TIME', skill: 'SKILL', certificate: 'CERTIFICATE' };
 
 export async function getReviewQueue() {
   const items = await call('/admin/review-queue');

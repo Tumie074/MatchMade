@@ -31,7 +31,7 @@ export default function Recruiter() {
   if (q.error) return <div className="page"><ErrorBox error={q.error} /></div>;
   const d = q.data;
   const listing = d.listings.find((l) => l.id === sel) || d.listings[0];
-  const pending = listing.applicants.filter((a) => !a.feedback);
+  const pending = listing ? listing.applicants.filter((a) => !a.feedback) : [];
 
   async function shortlist(a) { await api.setApplicationStatus(a.id, { status: 'shortlisted' }); toast(`${a.applicant.name} shortlisted`); q.reload(); }
   async function invite() { const r = await api.inviteQualified(listing.id); toast(`Invited ${r.invited} qualified candidates to apply`); q.reload(); }
@@ -45,12 +45,6 @@ export default function Recruiter() {
           <button className="btn btn-sm btn-ghost" onClick={async () => { await api.logout(); refreshSession(); }}>Sign out</button>
         </div>
       </header>
-      {api.recruiterPreview?.() && (
-        <div className="card" role="note" style={{ background: 'var(--check-bg)', color: 'var(--check)', padding: '12px 16px' }}>
-          <b>Preview.</b> Partner accounts aren't on the live server yet, so this portal runs on demo data in your browser.
-        </div>
-      )}
-
       <div className="kv">
         <div><span className="tiny muted">Pre-screened applicants</span><b>{d.stats.applicants}</b></div>
         <div><span className="tiny muted">Feedback given</span><b>{d.stats.feedback_given} / {d.stats.applicants}</b></div>
@@ -65,6 +59,11 @@ export default function Recruiter() {
         <div className="card-soft small"><Ic.Check size={16} style={{ verticalAlign: -3, color: 'var(--yes)' }} /> All feedback is up to date. Your listings show the “Responds on time” badge.</div>
       )}
 
+      {!listing && (
+        <div className="card empty">No roles yet. Post your first one: we show you how many candidates already qualify before you publish.</div>
+      )}
+
+      {listing && <>
       <div className="chips" role="tablist">
         {d.listings.map((l) => {
           const od = l.applicants.filter((a) => a.overdue).length;
@@ -124,6 +123,7 @@ export default function Recruiter() {
           ))}
         </div>
       </section>
+      </>}
 
       {posting && <PostSheet onClose={() => setPosting(false)} onDone={(id) => { setPosting(false); setSel(id); q.reload(); }} />}
       {bulk && <BulkSheet listing={listing} apps={pending} onClose={() => setBulk(false)} onDone={() => { setBulk(false); q.reload(); }} />}

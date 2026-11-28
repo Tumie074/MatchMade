@@ -52,6 +52,7 @@ def test_thandi_matches(client, thandi):
         "IT Graduate Programme 2027", "Systems Support Learnership", "Kasi Founders Seed Grant",
         "Mzansi Youth Civic Hackathon", "Township Business Pitch Competition",
         "Data Analysis Basics (6 weeks, online)", "Cloud Careers Workshop",
+        "Data Analytics Learnership",  # posted by the demo partner
     }
     # Needs one certificate she doesn't have yet.
     assert {"Cloud Engineering Internship", "Data Analyst Internship"} <= slugs(body["near_misses"])
@@ -59,7 +60,7 @@ def test_thandi_matches(client, thandi):
     everything = slugs(body["qualify"] + body["check_needed"] + body["near_misses"])
     assert not everything & {"Municipal ICT Graduate Programme", "Data Capturer, start Monday",
                              "Postgraduate ICT Bursary 2027"}
-    assert body["summary"] == "You qualify for 7 opportunities. 1 closes within a week."
+    assert body["summary"] == "You qualify for 8 opportunities. 1 closes within a week."
 
 
 def test_reasons_and_readiness(client, thandi):
@@ -79,7 +80,8 @@ def test_filters(client, thandi):
     body = client.get("/me/matches?type=funding", headers=thandi).json()
     assert slugs(body["qualify"]) == {"Kasi Founders Seed Grant"}
     body = client.get("/me/matches?closes_before=2026-12-01", headers=thandi).json()
-    assert slugs(body["qualify"]) == {"IT Graduate Programme 2027", "Mzansi Youth Civic Hackathon"}
+    assert slugs(body["qualify"]) == {"IT Graduate Programme 2027", "Mzansi Youth Civic Hackathon",
+                                     "Data Analytics Learnership"}
 
 
 def test_hackathons_courses_and_events(client, thandi):

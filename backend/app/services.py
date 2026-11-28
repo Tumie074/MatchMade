@@ -21,6 +21,7 @@ from .engine.matching import (
 )
 from .models import (
     AdvertVersion,
+    Application,
     Area,
     Certificate,
     Document,
@@ -32,7 +33,18 @@ from .models import (
     Report,
     User,
 )
-from .schemas import DocCheckOut, MatchOut, OpportunitySummary, RuleCheckOut
+from .schemas import (
+    ApplicantOut,
+    DocCheckOut,
+    FeedbackStatsOut,
+    MatchOut,
+    MatchSnapshotOut,
+    MyApplicationOut,
+    OpportunitySummary,
+    PartnerApplicationOut,
+    PoolOut,
+    RuleCheckOut,
+)
 
 
 # ---------- Reference data lookups (mirrors of the Neo4j graph) ----------
@@ -182,3 +194,77 @@ def enqueue_graph_event(db: Session, opp: Opportunity, event: str) -> None:
     """Outbox row in the SAME transaction as the listing change; the graph sync applies it to Neo4j."""
     db.add(GraphSyncOutbox(aggregate_id=opp.id, event_type=f"opportunity.{event}",
                            payload={"status": opp.status, "version": opp.current_advert_version}))
+
+
+# ---------- Applications and the partner portal (004) ----------
+
+def feedback_due_on(o: Opportunity) -> date | None:
+    """Partners reply to every applicant within FEEDBACK_DUE_DAYS of the closing date."""
+    if o.partner_id is None or o.closes_on is None:
+        return None
+    return o.closes_on + timedelta(days=get_settings().feedback_due_days)
+
+
+def is_overdue(a: Application, o: Opportunity, today: date) -> bool:
+    due = feedback_due_on(o)
+    return a.feedback is None and due is not None and due < today
+
+
+def _application_fields(a: Application, today: date) -> dict:
+    o = a.opportunity
+    return dict(id=a.id, opportunity_id=a.opportunity_id, status=a.status, applied_on=a.applied_on,
+                history=list(a.history or []), interview=a.interview, feedback=a.feedback,
+                feedback_due_on=feedback_due_on(o), overdue=is_overdue(a, o, today))
+
+
+def my_application_out(a: Application, today: date) -> MyApplicationOut:
+    o = a.opportunity
+    return MyApplicationOut(**_application_fields(a, today), title=o.title, org=o.organisation,
+                            partner=o.partner_id is not None, closes_on=o.closes_on)
+
+
+def partner_application_out(a: Application, today: date) -> PartnerApplicationOut:
+    return PartnerApplicationOut(
+        **_application_fields(a, today),
+        applicant=ApplicantOut(name=a.applicant_name, area=a.applicant_area),
+        match=MatchSnapshotOut(met=a.rules_met, total=a.rules_total, readiness=a.readiness_pct),
+    )
+
+
+def feedback_stats(db: Session, partner_id, today: date) -> FeedbackStatsOut:
+    """How well a partner keeps the feedback promise: shown to young people on its listings."""
+    apps = list(db.scalars(select(Application).join(Opportunity)
+                           .where(Opportunity.partner_id == partner_id)
+                           .options(selectinload(Application.opportunity))))
+    return FeedbackStatsOut(given=sum(a.feedback is not None for a in apps), total=len(apps),
+                            overdue=sum(is_overdue(a, a.opportunity, today) for a in apps),
+                            due_days=get_settings().feedback_due_days)
+
+
+def level_of_months(months: int | None) -> str:
+    years = (months or 0) / 12
+    return "intermediate" if years >= 3 else "junior" if years >= 1 else "graduate"
+
+
+def candidate_pool(db: Session) -> list[ProfileData]:
+    """Every young person who consented and has a profile. Partners only ever see counts of them."""
+    users = db.scalars(select(User)
+                       .where(User.role.in_(("youth", "founder")), User.consent_given_at.is_not(None),
+                              User.deleted_at.is_(None))
+                       .options(selectinload(User.profile)))
+    return [profile_data(db, u.profile) for u in users if u.profile is not None]
+
+
+def pool_stats(pool: list[ProfileData], rules: list[RuleData], today: date) -> PoolOut:
+    """How many candidates already qualify for these rules, and how many miss just one."""
+    opp = OpportunityData(id=None, rules=tuple(rules))
+    by_level = {"graduate": 0, "junior": 0, "intermediate": 0}
+    qualified = one_away = 0
+    for p in pool:
+        ev = evaluate(opp, p, [], today)
+        if ev.result == "yes":
+            qualified += 1
+            by_level[level_of_months(p.experience_months)] += 1
+        elif sum(c.status == "fail" for c in ev.checks) == 1:
+            one_away += 1
+    return PoolOut(qualified=qualified, one_away=one_away, by_level=by_level, pool_size=len(pool))

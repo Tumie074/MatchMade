@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     report_hide_threshold: int = 3                # BR-10
     extraction_confidence_threshold: float = 0.8  # BR-04
     reminder_days: str = "7,3,1"                  # BR-11
+    feedback_due_days: int = 7                    # partners reply to every applicant this long after closing
 
     # Neo4j knowledge graph (optional). Empty = run without it.
     neo4j_uri: str = ""

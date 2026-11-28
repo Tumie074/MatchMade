@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+import datetime as _dt
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -123,6 +124,7 @@ class DocumentOut(DocumentIn):
 
 class RuleOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID | None = None
     field: str = Field(validation_alias=AliasChoices("field", "kind"))
     operator: str
     value: Any
@@ -144,6 +146,42 @@ class OpportunitySummary(BaseModel):
     ends_on: date | None = None
     mode: str | None = Field(default=None, description="in_person, online or hybrid.")
     cost_zar: int = Field(default=0, description="0 means free. Fee-asking job listings are blocked; events may charge.")
+    partner_id: uuid.UUID | None = Field(default=None, description="Set when a Match Made partner posted it: "
+                                                                   "feedback is guaranteed.")
+    level: str | None = Field(default=None, description="graduate, junior or intermediate (partner listings).")
+    pay: str | None = None
+    duration: str | None = None
+
+
+# ---------- Applications (004) ----------
+
+AppStatus = Literal["submitted", "shortlisted", "interview", "unsuccessful", "successful"]
+
+
+class ApplicationOut(BaseModel):
+    id: uuid.UUID
+    opportunity_id: uuid.UUID
+    status: AppStatus
+    applied_on: date
+    history: list[str] = Field(default_factory=list)
+    interview: dict | None = None
+    feedback: dict | None = None
+    feedback_due_on: date | None = Field(default=None, description="Partner listings: closing date + FEEDBACK_DUE_DAYS.")
+    overdue: bool = False
+
+
+class MyApplicationOut(ApplicationOut):
+    title: str
+    org: str
+    partner: bool = Field(description="Posted by a partner, so feedback is guaranteed.")
+    closes_on: date | None
+
+
+class FeedbackStatsOut(BaseModel):
+    given: int
+    total: int
+    overdue: int
+    due_days: int
 
 
 class RuleCheckOut(BaseModel):
@@ -178,6 +216,8 @@ class MatchOut(BaseModel):
     saved: bool = False
     advert_text: str | None = Field(default=None, description="Only on GET /opportunities/{id}.")
     reported: bool = False
+    application: MyApplicationOut | None = Field(default=None, description="Only on GET /opportunities/{id}.")
+    feedback_stats: FeedbackStatsOut | None = Field(default=None, description="Partner listings, on the detail only.")
 
 
 class MatchesOut(BaseModel):
@@ -266,3 +306,128 @@ class ExtractOut(BaseModel):
     rules: list[dict]
     required_documents: list[str]
     warnings: list[str]
+
+
+# ---------- Partner (recruiter) portal (004) ----------
+
+PartnerRuleField = Literal[
+    "field_of_study", "qualification", "min_average", "employment", "location", "age_range",
+    "min_experience_months", "max_experience_months", "skill", "certificate",
+]
+Level = Literal["graduate", "junior", "intermediate"]
+
+
+class RuleIn(BaseModel):
+    field: PartnerRuleField
+    operator: str = Field(max_length=10)
+    value: Any
+
+
+class PreviewIn(BaseModel):
+    rules: list[RuleIn] = Field(default_factory=list, max_length=20)
+
+
+class PoolOut(BaseModel):
+    qualified: int = Field(description="Candidates who meet every rule. Counts only: nobody is named.")
+    one_away: int = Field(description="Candidates who miss exactly one rule.")
+    by_level: dict[str, int]
+    pool_size: int
+
+
+class ListingIn(BaseModel):
+    title: str = Field(min_length=3, max_length=120)
+    type: Literal["job", "internship", "learnership", "bursary", "graduate_programme"] = "job"
+    level: Level = "graduate"
+    closes_on: date
+    rules: list[RuleIn] = Field(min_length=1, max_length=20)
+    advert_text: str = Field(default="", max_length=20000)
+    official_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
+    pay: str | None = Field(default=None, max_length=80)
+    duration: str | None = Field(default=None, max_length=80)
+
+
+class ListingCreatedOut(BaseModel):
+    id: uuid.UUID
+    pool: PoolOut
+
+
+class InterviewIn(BaseModel):
+    # Named `date`, so the type is spelled through the module to keep the annotation unambiguous.
+    date: _dt.date
+    time: str = Field(pattern=r"^\d{2}:\d{2}$")
+    duration: int = Field(default=30, ge=5, le=480)
+    mode: Literal["teams", "meet", "in_person"] = "in_person"
+    link: str = Field(default="", max_length=500)
+    place: str = Field(default="", max_length=200)
+    notes: str = Field(default="", max_length=300)
+
+
+class NextStepIn(BaseModel):
+    id: str = Field(max_length=100)
+    name: str = Field(max_length=150)
+    provider: str | None = Field(default=None, max_length=150)
+
+
+class FeedbackIn(BaseModel):
+    reasons: list[str] = Field(default_factory=list, max_length=10)
+    message: str = Field(max_length=2000)
+    next_step: NextStepIn | None = None
+
+
+class StatusIn(BaseModel):
+    status: AppStatus
+    feedback: FeedbackIn | None = Field(default=None, description="Required for unsuccessful and successful.")
+    interview: InterviewIn | None = Field(default=None, description="Required for interview.")
+
+
+class ApplicantOut(BaseModel):
+    name: str
+    area: str | None
+
+
+class MatchSnapshotOut(BaseModel):
+    met: int
+    total: int
+    readiness: int
+
+
+class PartnerApplicationOut(ApplicationOut):
+    applicant: ApplicantOut
+    match: MatchSnapshotOut
+
+
+class PartnerListingOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    type: str
+    level: str | None
+    closes_on: date | None
+    closed: bool
+    status: str
+    feedback_due_on: date | None
+    rules: list[RuleOut]
+    applicants: list[PartnerApplicationOut]
+    pool: PoolOut
+    invited: int
+
+
+class PartnerStatsOut(BaseModel):
+    applicants: int
+    feedback_given: int
+    overdue: int
+    due_days: int
+
+
+class CourseOut(BaseModel):
+    id: str
+    name: str
+    provider: str | None
+    kind: str = "certificate"
+
+
+class PartnerOverviewOut(BaseModel):
+    org: str
+    listings: list[PartnerListingOut]
+    stats: PartnerStatsOut
+    can_post: bool = Field(description="False while any applicant's feedback is overdue.")
+    courses: list[CourseOut] = Field(description="Courses a partner can suggest as a next step in feedback.")

@@ -1,5 +1,5 @@
 {
-  "_note": "Demo data only. All organisations, listings and certificates are fictional. Use DEMO_TODAY=2026-11-14.",
+  "_note": "Demo data only. All organisations, listings and certificates are fictional. Use DEMO_TODAY=2026-11-14. Candidates have no password: they fill the recruiter's anonymous pool and applicant list. The partner and all candidates are fictional.",
   "fields_of_study": [
     {
       "code": "stem",
@@ -732,6 +732,168 @@
           "document_type": "cv"
         }
       ]
+    },
+    {
+      "slug": "khanyisa-data-capture",
+      "partner": true,
+      "type": "learnership",
+      "level": "graduate",
+      "title": "Data Capturer Learnership",
+      "organisation": "Khanyisa Skills Institute (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/khanyisa/data-capture",
+      "closes_on": "2026-11-02",
+      "verified_on": "2026-10-15",
+      "status": "live",
+      "pay": "R4 000 / month",
+      "duration": "12 months",
+      "advert_text": "Khanyisa Skills Institute: Data Capturer Learnership. A 12-month data capturing learnership for unemployed youth aged 18 to 35 with Matric, based in Gauteng. Learners receive a monthly stipend of R4 000. Attach your CV and your academic transcript.",
+      "rules": [
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "matric"
+        },
+        {
+          "field": "employment",
+          "operator": "in",
+          "value": [
+            "unemployed"
+          ]
+        },
+        {
+          "field": "age_range",
+          "operator": "between",
+          "value": [
+            18,
+            35
+          ]
+        },
+        {
+          "field": "location",
+          "operator": "in",
+          "value": [
+            "Gauteng"
+          ]
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        },
+        {
+          "document_type": "transcript"
+        }
+      ]
+    },
+    {
+      "slug": "khanyisa-data-analytics",
+      "partner": true,
+      "type": "learnership",
+      "level": "graduate",
+      "title": "Data Analytics Learnership",
+      "organisation": "Khanyisa Skills Institute (fictional)",
+      "province": null,
+      "official_url": "https://example.org/khanyisa/apply",
+      "closes_on": "2026-11-26",
+      "verified_on": "2026-11-12",
+      "status": "live",
+      "pay": "R5 000 / month",
+      "duration": "12 months",
+      "advert_text": "Khanyisa Skills Institute: Data Analytics Learnership. A 12-month NQF 5 Data Analytics learnership for unemployed youth aged 18 to 35 with Matric and a background in a STEM field. Learners receive a monthly stipend. Submit a CV, a certified ID copy and a certified matric certificate.",
+      "rules": [
+        {
+          "field": "field_of_study",
+          "operator": "in",
+          "value": [
+            "STEM"
+          ]
+        },
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "matric"
+        },
+        {
+          "field": "age_range",
+          "operator": "between",
+          "value": [
+            18,
+            35
+          ]
+        },
+        {
+          "field": "employment",
+          "operator": "in",
+          "value": [
+            "unemployed"
+          ]
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        },
+        {
+          "document_type": "certified_id_copy",
+          "max_age_days": 90
+        },
+        {
+          "document_type": "matric_certificate",
+          "max_age_days": 90
+        }
+      ]
+    },
+    {
+      "slug": "khanyisa-ict-facilitator",
+      "partner": true,
+      "type": "job",
+      "level": "intermediate",
+      "title": "ICT Learning Facilitator",
+      "organisation": "Khanyisa Skills Institute (fictional)",
+      "province": "Gauteng",
+      "official_url": "https://example.org/khanyisa/facilitator",
+      "closes_on": "2026-12-01",
+      "verified_on": "2026-11-13",
+      "status": "live",
+      "pay": "R28 000 / month",
+      "duration": "2-year contract",
+      "advert_text": "Khanyisa Skills Institute: ICT Learning Facilitator. Facilitate our ICT learnerships. You need an ICT diploma or degree and at least 3 years of experience in ICT. Based in Gauteng. Attach your CV and a certified ID copy.",
+      "rules": [
+        {
+          "field": "field_of_study",
+          "operator": "in",
+          "value": [
+            "ICT"
+          ]
+        },
+        {
+          "field": "qualification",
+          "operator": "gte",
+          "value": "diploma"
+        },
+        {
+          "field": "min_experience_months",
+          "operator": "gte",
+          "value": 36
+        },
+        {
+          "field": "location",
+          "operator": "in",
+          "value": [
+            "Gauteng"
+          ]
+        }
+      ],
+      "required_documents": [
+        {
+          "document_type": "cv"
+        },
+        {
+          "document_type": "certified_id_copy",
+          "max_age_days": 90
+        }
+      ]
     }
   ],
   "demo_youth": {
@@ -771,6 +933,541 @@
         "type": "certified_id_copy",
         "certified_on": "2026-06-01"
       }
+    ],
+    "applications": [
+      {
+        "listing": "khanyisa-data-capture",
+        "status": "submitted",
+        "applied_on": "2026-10-20"
+      }
     ]
-  }
+  },
+  "demo_partner": {
+    "organisation": "Khanyisa Skills Institute (fictional)",
+    "contact_email": "talent@demo.matchmade.local",
+    "email": "recruiter@demo.matchmade.local",
+    "password": "recruiter-demo-2026"
+  },
+  "demo_candidates": [
+    {
+      "email": "candidate01@demo.matchmade.local",
+      "profile": {
+        "display_name": "Sipho",
+        "qualification_level": "degree",
+        "field_of_study": "Computer Science",
+        "average_pct": 72,
+        "province": "Gauteng",
+        "area": "Soweto",
+        "birth_year": 2001,
+        "employment_status": "unemployed",
+        "experience_months": 0,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python",
+          "sql"
+        ]
+      },
+      "documents": [
+        {
+          "type": "cv"
+        },
+        {
+          "type": "transcript"
+        }
+      ],
+      "applications": [
+        {
+          "listing": "khanyisa-data-capture",
+          "status": "submitted",
+          "applied_on": "2026-10-23"
+        }
+      ]
+    },
+    {
+      "email": "candidate02@demo.matchmade.local",
+      "profile": {
+        "display_name": "Ayanda",
+        "qualification_level": "degree",
+        "field_of_study": "Information Technology",
+        "average_pct": 66,
+        "province": "Gauteng",
+        "area": "Tshwane",
+        "birth_year": 2000,
+        "employment_status": "unemployed",
+        "experience_months": 0,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "networking",
+          "cloud_fundamentals"
+        ]
+      },
+      "documents": [
+        {
+          "type": "cv"
+        }
+      ],
+      "applications": [
+        {
+          "listing": "khanyisa-data-capture",
+          "status": "submitted",
+          "applied_on": "2026-10-25"
+        }
+      ]
+    },
+    {
+      "email": "candidate03@demo.matchmade.local",
+      "profile": {
+        "display_name": "Mpho",
+        "qualification_level": "diploma",
+        "field_of_study": "Information Technology",
+        "average_pct": 61,
+        "province": "Gauteng",
+        "area": "Ekurhuleni",
+        "birth_year": 1999,
+        "employment_status": "employed",
+        "experience_months": 24,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "networking",
+          "customer_service"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate04@demo.matchmade.local",
+      "profile": {
+        "display_name": "Naledi",
+        "qualification_level": "degree",
+        "field_of_study": "Information Systems",
+        "average_pct": 69,
+        "province": "Gauteng",
+        "area": "Johannesburg",
+        "birth_year": 1998,
+        "employment_status": "employed",
+        "experience_months": 24,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "sql",
+          "excel"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate05@demo.matchmade.local",
+      "profile": {
+        "display_name": "Tshepo",
+        "qualification_level": "honours",
+        "field_of_study": "Data Science",
+        "average_pct": 74,
+        "province": "Gauteng",
+        "area": "Johannesburg",
+        "birth_year": 1997,
+        "employment_status": "employed",
+        "experience_months": 36,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python",
+          "sql"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate06@demo.matchmade.local",
+      "profile": {
+        "display_name": "Bongani",
+        "qualification_level": "degree",
+        "field_of_study": "Computer Science",
+        "average_pct": 70,
+        "province": "Gauteng",
+        "area": "Tshwane",
+        "birth_year": 1995,
+        "employment_status": "employed",
+        "experience_months": 48,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python",
+          "cloud_fundamentals",
+          "networking"
+        ]
+      },
+      "documents": [
+        {
+          "type": "cv"
+        },
+        {
+          "type": "certified_id_copy",
+          "certified_on": "2026-11-05"
+        }
+      ],
+      "applications": [
+        {
+          "listing": "khanyisa-ict-facilitator",
+          "status": "submitted",
+          "applied_on": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "email": "candidate07@demo.matchmade.local",
+      "profile": {
+        "display_name": "Palesa",
+        "qualification_level": "diploma",
+        "field_of_study": "Information Technology",
+        "average_pct": 63,
+        "province": "Gauteng",
+        "area": "Soweto",
+        "birth_year": 1996,
+        "employment_status": "employed",
+        "experience_months": 60,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "networking",
+          "cybersecurity_basics"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate08@demo.matchmade.local",
+      "profile": {
+        "display_name": "Lindiwe",
+        "qualification_level": "matric",
+        "field_of_study": null,
+        "average_pct": 58,
+        "province": "Gauteng",
+        "area": "Soweto",
+        "birth_year": 2005,
+        "employment_status": "unemployed",
+        "experience_months": 0,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "customer_service"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate09@demo.matchmade.local",
+      "profile": {
+        "display_name": "Thabo",
+        "qualification_level": "certificate",
+        "field_of_study": "Information Technology",
+        "average_pct": 60,
+        "province": "Gauteng",
+        "area": "Ekurhuleni",
+        "birth_year": 2003,
+        "employment_status": "unemployed",
+        "experience_months": 12,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "excel",
+          "customer_service"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate10@demo.matchmade.local",
+      "profile": {
+        "display_name": "Kagiso",
+        "qualification_level": "degree",
+        "field_of_study": "Mathematics & Statistics",
+        "average_pct": 75,
+        "province": "Western Cape",
+        "area": "Cape Town",
+        "birth_year": 2000,
+        "employment_status": "unemployed",
+        "experience_months": 0,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python"
+        ]
+      },
+      "documents": [
+        {
+          "type": "cv"
+        },
+        {
+          "type": "certified_id_copy",
+          "certified_on": "2026-05-10"
+        }
+      ],
+      "applications": [
+        {
+          "listing": "khanyisa-data-analytics",
+          "status": "submitted",
+          "applied_on": "2026-11-12"
+        }
+      ]
+    },
+    {
+      "email": "candidate11@demo.matchmade.local",
+      "profile": {
+        "display_name": "Nomvula",
+        "qualification_level": "degree",
+        "field_of_study": "Accounting",
+        "average_pct": 67,
+        "province": "KwaZulu-Natal",
+        "area": "Durban",
+        "birth_year": 1999,
+        "employment_status": "employed",
+        "experience_months": 24,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "excel"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate12@demo.matchmade.local",
+      "profile": {
+        "display_name": "Karabo",
+        "qualification_level": "diploma",
+        "field_of_study": "Electrical Engineering",
+        "average_pct": 64,
+        "province": "Limpopo",
+        "area": "Polokwane",
+        "birth_year": 1998,
+        "employment_status": "employed",
+        "experience_months": 36,
+        "been_on_graduate_programme": false,
+        "skills": []
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate13@demo.matchmade.local",
+      "profile": {
+        "display_name": "Siyabonga",
+        "qualification_level": "degree",
+        "field_of_study": "Computer Science",
+        "average_pct": 65,
+        "province": "Gauteng",
+        "area": "Johannesburg",
+        "birth_year": 1999,
+        "employment_status": "employed",
+        "experience_months": 12,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python",
+          "sql",
+          "cloud_fundamentals"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate14@demo.matchmade.local",
+      "profile": {
+        "display_name": "Refilwe",
+        "qualification_level": "diploma",
+        "field_of_study": "Information Technology",
+        "average_pct": 62,
+        "province": "Gauteng",
+        "area": "Tshwane",
+        "birth_year": 1997,
+        "employment_status": "self_employed",
+        "experience_months": 36,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "networking"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate15@demo.matchmade.local",
+      "profile": {
+        "display_name": "Ntombi",
+        "qualification_level": "matric",
+        "field_of_study": null,
+        "average_pct": 55,
+        "province": "Western Cape",
+        "area": "Khayelitsha",
+        "birth_year": 2004,
+        "employment_status": "unemployed",
+        "experience_months": 0,
+        "been_on_graduate_programme": false,
+        "skills": []
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate16@demo.matchmade.local",
+      "profile": {
+        "display_name": "Lerato",
+        "qualification_level": "degree",
+        "field_of_study": "Information Systems",
+        "average_pct": 68,
+        "province": "Gauteng",
+        "area": "Soweto",
+        "birth_year": 2002,
+        "employment_status": "unemployed",
+        "experience_months": 0,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "sql",
+          "excel"
+        ]
+      },
+      "documents": [
+        {
+          "type": "cv"
+        },
+        {
+          "type": "certified_id_copy",
+          "certified_on": "2026-11-01"
+        },
+        {
+          "type": "matric_certificate",
+          "certified_on": "2026-11-01"
+        }
+      ],
+      "applications": [
+        {
+          "listing": "khanyisa-data-analytics",
+          "status": "shortlisted",
+          "applied_on": "2026-11-11"
+        }
+      ]
+    },
+    {
+      "email": "candidate17@demo.matchmade.local",
+      "profile": {
+        "display_name": "Zanele",
+        "qualification_level": "honours",
+        "field_of_study": "Computer Science",
+        "average_pct": 71,
+        "province": "Gauteng",
+        "area": "Johannesburg",
+        "birth_year": 1994,
+        "employment_status": "employed",
+        "experience_months": 60,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python",
+          "cloud_fundamentals",
+          "networking"
+        ]
+      },
+      "documents": [
+        {
+          "type": "cv"
+        }
+      ],
+      "applications": [
+        {
+          "listing": "khanyisa-ict-facilitator",
+          "status": "submitted",
+          "applied_on": "2026-11-13"
+        }
+      ]
+    },
+    {
+      "email": "candidate18@demo.matchmade.local",
+      "profile": {
+        "display_name": "Lwazi",
+        "qualification_level": "diploma",
+        "field_of_study": "Data Science",
+        "average_pct": 66,
+        "province": "Gauteng",
+        "area": "Ekurhuleni",
+        "birth_year": 2001,
+        "employment_status": "employed",
+        "experience_months": 12,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python",
+          "sql"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate19@demo.matchmade.local",
+      "profile": {
+        "display_name": "Dineo",
+        "qualification_level": "degree",
+        "field_of_study": "Computer Science",
+        "average_pct": 69,
+        "province": "Gauteng",
+        "area": "Johannesburg",
+        "birth_year": 1996,
+        "employment_status": "employed",
+        "experience_months": 48,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python",
+          "sql",
+          "cloud_fundamentals"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate20@demo.matchmade.local",
+      "profile": {
+        "display_name": "Andile",
+        "qualification_level": "degree",
+        "field_of_study": "Information Technology",
+        "average_pct": 66,
+        "province": "Gauteng",
+        "area": "Tshwane",
+        "birth_year": 1995,
+        "employment_status": "employed",
+        "experience_months": 60,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python",
+          "sql"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate21@demo.matchmade.local",
+      "profile": {
+        "display_name": "Busisiwe",
+        "qualification_level": "diploma",
+        "field_of_study": "Information Systems",
+        "average_pct": 64,
+        "province": "Gauteng",
+        "area": "Soweto",
+        "birth_year": 1997,
+        "employment_status": "employed",
+        "experience_months": 36,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "sql",
+          "excel",
+          "python"
+        ]
+      },
+      "documents": []
+    },
+    {
+      "email": "candidate22@demo.matchmade.local",
+      "profile": {
+        "display_name": "Musa",
+        "qualification_level": "degree",
+        "field_of_study": "Computer Science",
+        "average_pct": 67,
+        "province": "Gauteng",
+        "area": "Ekurhuleni",
+        "birth_year": 1999,
+        "employment_status": "employed",
+        "experience_months": 24,
+        "been_on_graduate_programme": false,
+        "skills": [
+          "python",
+          "sql"
+        ]
+      },
+      "documents": []
+    }
+  ]
 }
