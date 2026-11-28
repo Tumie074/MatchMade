@@ -13,7 +13,7 @@ import uuid
 from collections import defaultdict
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -25,7 +25,10 @@ from ..models import (
     AdvertVersion,
     Application,
     Certificate,
+    ConsentRecord,
     FieldOfStudy,
+    IntroVideo,
+    ProfilePhoto,
     ListingDecision,
     Opportunity,
     Partner,
@@ -39,6 +42,8 @@ from ..schemas import (
     CourseOut,
     ListingCreatedOut,
     ListingIn,
+    OrganisationIn,
+    OrganisationOut,
     PartnerApplicationOut,
     PartnerListingOut,
     PartnerOverviewOut,
@@ -49,6 +54,7 @@ from ..schemas import (
     RuleOut,
     StatusIn,
 )
+from .. import media
 from ..security import partner_user
 from ..seed import advert_from
 from ..services import (
@@ -56,6 +62,7 @@ from ..services import (
     enqueue_graph_event,
     feedback_due_on,
     is_overdue,
+    organisation_out,
     partner_application_out,
     pool_stats,
 )
@@ -179,6 +186,11 @@ def _overdue_count(db: Session, partner: Partner, now: date) -> int:
     return sum(is_overdue(a, a.opportunity, now) for a in apps)
 
 
+def _with_video(db: Session, user_ids) -> set[uuid.UUID]:
+    """Which of these applicants recorded an introduction video (without loading the videos)."""
+    return media.owners(db, IntroVideo, user_ids)
+
+
 def _is_closed(o: Opportunity, now: date) -> bool:
     return o.status == "closed" or (o.closes_on is not None and o.closes_on < now)
 
@@ -191,6 +203,8 @@ def overview(who: tuple[User, Partner] = Depends(current_partner), db: Session =
     opps = _own_listings(db, partner)
     apps = _applications_by_listing(db, [o.id for o in opps])
     pool = candidate_pool(db)
+    everyone = [a.user_id for xs in apps.values() for a in xs]
+    videos, photos = _with_video(db, everyone), media.owners(db, ProfilePhoto, everyone)
     listings = []
     for o in opps:
         applicants = sorted(apps.get(o.id, []), key=lambda a: -a.readiness_pct)
@@ -198,7 +212,7 @@ def overview(who: tuple[User, Partner] = Depends(current_partner), db: Session =
             id=o.id, title=o.title, type=o.type, level=o.level, closes_on=o.closes_on, closed=_is_closed(o, now),
             status=o.status, feedback_due_on=feedback_due_on(o),
             rules=[RuleOut.model_validate(r) for r in o.rules],
-            applicants=[partner_application_out(a, now) for a in applicants],
+            applicants=[partner_application_out(a, now, a.user_id in videos, a.user_id in photos) for a in applicants],
             pool=pool_stats(pool, [RuleData(r.kind, r.operator, r.value, r.id) for r in o.rules], now),
             invited=o.invited_count,
         ))
@@ -212,6 +226,8 @@ def overview(who: tuple[User, Partner] = Depends(current_partner), db: Session =
         stats=PartnerStatsOut(applicants=len(every), feedback_given=sum(a.feedback is not None for a in every),
                               overdue=overdue, due_days=get_settings().feedback_due_days),
         can_post=overdue == 0,
+        verified=partner.verified_at is not None,
+        organisation=organisation_out(db, partner),
         courses=[CourseOut(id=str(c.id), name=c.name, provider=c.provider) for c in courses],
     )
 
@@ -229,7 +245,8 @@ def preview(body: PreviewIn, _: tuple[User, Partner] = Depends(current_partner),
 @router.post("/listings", response_model=ListingCreatedOut, status_code=status.HTTP_201_CREATED)
 def post_listing(body: ListingIn, who: tuple[User, Partner] = Depends(current_partner),
                  db: Session = Depends(get_db), now: date = Depends(today)) -> ListingCreatedOut:
-    """Post a role. A person typed these rules, so it goes live straight away, without the AI review step.
+    """Post a role. A person typed these rules, so there is no AI extraction step. A verified organisation's
+    listing goes live straight away; until the organisation is verified, it waits in the review queue.
 
     Refused while any applicant's feedback is overdue, and for adverts that ask applicants for money (BR-08).
     """
@@ -251,7 +268,8 @@ def post_listing(body: ListingIn, who: tuple[User, Partner] = Depends(current_pa
     opp = Opportunity(
         id=uuid.uuid4(), slug=f"{slug}-{uuid.uuid4().hex[:6]}", partner_id=partner.id, type=body.type, title=title,
         organisation=partner.organisation, official_url=body.official_url, closes_on=body.closes_on,
-        verified_on=now, status="live", province=provinces[0] if len(provinces) == 1 else None,
+        verified_on=now if partner.verified_at else None, status="live" if partner.verified_at else "pending",
+        province=provinces[0] if len(provinces) == 1 else None,
         level=body.level, pay=body.pay, duration=body.duration, current_advert_version=1,
     )
     db.add(opp)
@@ -267,11 +285,12 @@ def post_listing(body: ListingIn, who: tuple[User, Partner] = Depends(current_pa
     version.required_documents = [RequiredDocument(document_type=d, max_age_days=days) for d, days in docs]
     db.add(version)
     db.flush()
-    db.add(ListingDecision(opportunity_id=opp.id, admin_id=None, decision="publish",
-                           reason=f"Posted by partner {partner.organisation} (account {user.id})."))
-    enqueue_graph_event(db, opp, "published")
+    if partner.verified_at:
+        db.add(ListingDecision(opportunity_id=opp.id, admin_id=None, decision="publish",
+                               reason=f"Posted by verified partner {partner.organisation} (account {user.id})."))
+        enqueue_graph_event(db, opp, "published")
     db.commit()
-    return ListingCreatedOut(id=opp.id, pool=pool_stats(candidate_pool(db), _rule_data(rules), now))
+    return ListingCreatedOut(id=opp.id, pool=pool_stats(candidate_pool(db), _rule_data(rules), now), status=opp.status)
 
 
 def _own_listing(db: Session, partner: Partner, opp_id: uuid.UUID) -> Opportunity:
@@ -348,4 +367,47 @@ def set_status(app_id: uuid.UUID, body: StatusIn, who: tuple[User, Partner] = De
     a.status = body.status
     db.commit()
     db.refresh(a)
-    return partner_application_out(a, now)
+    return partner_application_out(a, now, a.user_id in _with_video(db, [a.user_id]),
+                                   a.user_id in media.owners(db, ProfilePhoto, [a.user_id]))
+
+
+def _shared_media(db: Session, partner: Partner, app_id: uuid.UUID, model, missing: str) -> Response:
+    """An applicant's photo or video: only for your own listing, and only while their consent to share
+    their profile with you (BR-13) stands."""
+    a = db.get(Application, app_id)
+    if a is None or a.opportunity.partner_id != partner.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Application not found.")
+    shared = db.scalar(select(ConsentRecord.id).where(
+        ConsentRecord.user_id == a.user_id, ConsentRecord.purpose == "partner_share",
+        ConsentRecord.opportunity_id == a.opportunity_id, ConsentRecord.revoked_at.is_(None)))
+    if not shared:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, missing)
+    return media.serve(db, model, a.user_id, missing)
+
+
+@router.get("/applications/{app_id}/intro-video")
+def applicant_intro_video(app_id: uuid.UUID, who: tuple[User, Partner] = Depends(current_partner),
+                          db: Session = Depends(get_db)) -> Response:
+    """Watch an applicant's introduction video (your own listings, while their consent stands)."""
+    return _shared_media(db, who[1], app_id, IntroVideo, "This applicant hasn't shared an introduction video.")
+
+
+@router.get("/applications/{app_id}/photo")
+def applicant_photo(app_id: uuid.UUID, who: tuple[User, Partner] = Depends(current_partner),
+                    db: Session = Depends(get_db)) -> Response:
+    """An applicant's profile photo (your own listings, while their consent stands)."""
+    return _shared_media(db, who[1], app_id, ProfilePhoto, "This applicant hasn't added a photo.")
+
+
+@router.put("/organisation", response_model=OrganisationOut)
+def update_organisation(body: OrganisationIn, who: tuple[User, Partner] = Depends(current_partner),
+                        db: Session = Depends(get_db)) -> OrganisationOut:
+    """Send your CIPC registration number and website for verification. Changing them after
+    verification sends the organisation back for review."""
+    _, partner = who
+    if (partner.registration_number, partner.website) != (body.registration_number, body.website):
+        partner.verified_at = None
+        partner.verified_by = None
+    partner.registration_number, partner.website = body.registration_number, body.website
+    db.commit()
+    return organisation_out(db, partner)

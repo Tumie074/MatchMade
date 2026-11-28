@@ -6,6 +6,7 @@ import { areaName, FIELDS, LEVELS, levelName, PROVINCES, SKILLS, typeName } from
 import { ErrorBox, fmtDate, Loading, Sheet, toast, useAsync } from '../components/UI.jsx';
 import { LogoMark } from '../components/Geo.jsx';
 import * as Ic from '../components/Icons.jsx';
+import { ApplicantAvatar } from '../components/Photo.jsx';
 
 // Recruiter (partner) portal — built to make hiring quick:
 //  * post any level (graduate, junior, intermediate) by pasting the advert; rules fill themselves in
@@ -45,6 +46,11 @@ export default function Recruiter() {
           <button className="btn btn-sm btn-ghost" onClick={async () => { await api.logout(); refreshSession(); }}>Sign out</button>
         </div>
       </header>
+      {d.verified === false && <VerifyOrganisation org={d.organisation} onDone={q.reload} />}
+      {d.verified && d.organisation?.registration_number && (
+        <div className="tiny muted row" style={{ gap: 6 }}><Ic.Shield size={14} style={{ color: 'var(--yes)' }} />Verified organisation · CIPC {d.organisation.registration_number}</div>
+      )}
+
       <div className="kv">
         <div><span className="tiny muted">Pre-screened applicants</span><b>{d.stats.applicants}</b></div>
         <div><span className="tiny muted">Feedback given</span><b>{d.stats.feedback_given} / {d.stats.applicants}</b></div>
@@ -99,7 +105,7 @@ export default function Recruiter() {
           {[...listing.applicants].sort((x, y) => y.match.readiness - x.match.readiness).map((a) => (
             <article key={a.id} className="card" style={{ boxShadow: 'inset 0 0 0 1.5px var(--line)' }}>
               <div className="row">
-                <span className="avatar" style={{ width: 40, height: 40, fontSize: 14 }}>{a.applicant.name[0]}</span>
+                <ApplicantAvatar a={a} />
                 <div className="grow"><b>{a.applicant.name}</b><div className="tiny muted">{a.match.met}/{a.match.total} rules · {a.match.readiness}% docs ready</div></div>
                 <span className={`tag ${a.overdue && !a.feedback ? 'tag-no' : STATUS[a.status][0]}`}>{a.overdue && !a.feedback ? 'Overdue' : STATUS[a.status][1]}</span>
               </div>
@@ -107,7 +113,9 @@ export default function Recruiter() {
               {a.feedback ? (
                 <div className="tiny muted" style={{ marginTop: 10 }}>Feedback sent {fmtDate(a.feedback.given_on)}</div>
               ) : (
-                <details className="respond" style={{ marginTop: 12 }}>
+                <div className="row wrap" style={{ gap: 6, marginTop: 12, alignItems: 'flex-start' }}>
+                {a.applicant.has_video && <button className="btn btn-sm btn-ghost" onClick={() => setSheet({ mode: 'video', app: a })}>▶ Intro video</button>}
+                <details className="respond">
                   <summary className="btn btn-sm btn-ghost">Respond ▾</summary>
                   <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
                     {a.status === 'submitted' && <button className="btn btn-sm btn-ghost" onClick={() => shortlist(a)}>Shortlist</button>}
@@ -116,6 +124,7 @@ export default function Recruiter() {
                     <button className="btn btn-sm btn-danger" onClick={() => setSheet({ mode: 'unsuccessful', app: a })}>Not successful</button>
                   </div>
                 </details>
+                </div>
               )}
             </article>
           ))}
@@ -125,6 +134,7 @@ export default function Recruiter() {
 
       {posting && <PostSheet onClose={() => setPosting(false)} onDone={(id) => { setPosting(false); setSel(id); q.reload(); }} />}
       {bulk && <BulkSheet listing={listing} apps={pending} onClose={() => setBulk(false)} onDone={() => { setBulk(false); q.reload(); }} />}
+      {sheet?.mode === 'video' && <VideoSheet a={sheet.app} onClose={() => setSheet(null)} onInvite={() => setSheet({ mode: 'interview', app: sheet.app })} />}
       {sheet?.mode === 'interview' && <InterviewSheet a={sheet.app} listing={listing} onClose={() => setSheet(null)} onDone={() => { setSheet(null); q.reload(); }} />}
       {(sheet?.mode === 'unsuccessful' || sheet?.mode === 'successful') && (
         <FeedbackSheet mode={sheet.mode} a={sheet.app} listing={listing} courses={d.courses} onClose={() => setSheet(null)} onDone={() => { setSheet(null); q.reload(); }} />
@@ -162,7 +172,13 @@ function PostSheet({ onClose, onDone }) {
   }
   async function post() {
     setBusy(true); setErr(null);
-    try { const r = await api.postListing({ ...f, rules }); toast(`Posted. ${r.pool.qualified} candidates already qualify.`); onDone(r.id); }
+    try {
+      const r = await api.postListing({ ...f, rules });
+      toast(r.status === 'pending'
+        ? 'Sent for review. It goes live once Match Made verifies your organisation.'
+        : `Posted. ${r.pool.qualified} candidates already qualify.`);
+      onDone(r.id);
+    }
     catch (e) { setErr(e); } finally { setBusy(false); }
   }
 
@@ -262,6 +278,60 @@ const MEETING = {
   meet: { label: 'Google Meet', short: 'Google Meet', host: /^https:\/\/meet\.google\.com\//i, example: 'https://meet.google.com/abc-defg-hij' },
   in_person: { label: 'In person', short: 'In person' },
 };
+
+function VerifyOrganisation({ org, onDone }) {
+  const [f, setF] = useState({ registration_number: org?.registration_number || '', website: org?.website || 'https://' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const sent = !!org?.registration_number;
+  async function send(e) {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try { await api.updateOrganisation(f); toast('Sent. A Match Made reviewer will check it, usually the same day.'); onDone(); }
+    catch (e2) { setErr(e2); } finally { setBusy(false); }
+  }
+  return (
+    <section className="card stack" style={{ background: 'var(--check-bg)', boxShadow: 'none' }} aria-labelledby="verify-h">
+      <h2 id="verify-h" className="h3" style={{ color: 'var(--check)' }}>Verify your organisation</h2>
+      <p className="small" style={{ margin: 0 }}>
+        To keep young people safe from fake adverts, your listings wait for a Match Made reviewer until we've checked your
+        company registration on CIPC, your website, and that your email belongs to your organisation.
+        {sent && <b> We've received your details and are checking them.</b>}
+      </p>
+      <form className="row wrap" style={{ gap: 8, alignItems: 'flex-end' }} onSubmit={send}>
+        <label className="field" style={{ flex: '1 1 200px' }}><span>CIPC registration number</span>
+          <input className="input" placeholder="2019/123456/07" value={f.registration_number} onChange={(e) => setF({ ...f, registration_number: e.target.value.trim() })} pattern="\d{4}/\d{6}/\d{2}" required />
+        </label>
+        <label className="field" style={{ flex: '1 1 220px' }}><span>Website</span>
+          <input className="input" type="url" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value.trim() })} required />
+        </label>
+        <button className="btn btn-primary" disabled={busy}>{busy ? 'Sending…' : sent ? 'Update details' : 'Send for verification'}</button>
+      </form>
+      {err && <ErrorBox error={err} />}
+    </section>
+  );
+}
+
+function VideoSheet({ a, onClose, onInvite }) {
+  const [url, setUrl] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    let u = null;
+    api.getApplicantVideo(a.id).then((b) => { u = URL.createObjectURL(b); setUrl(u); }).catch(setErr);
+    return () => { if (u) URL.revokeObjectURL(u); };
+  }, [a.id]);
+  return (
+    <Sheet open onClose={onClose} label={`${a.applicant.name}'s introduction`}>
+      <div className="stack">
+        <h2 className="h3">{a.applicant.name} introduces themselves</h2>
+        {!url && !err && <div className="iv-frame" style={{ display: 'grid', placeItems: 'center' }}><span className="small muted">Loading video…</span></div>}
+        {url && <video src={url} controls autoPlay playsInline className="iv-frame" />}
+        {err && <ErrorBox error={err} />}
+        <p className="tiny muted" style={{ margin: 0 }}>Shared with you because {a.applicant.name} applied to your listing. Please don't download or forward it.</p>
+        {!a.feedback && a.status !== 'interview' && <button className="btn btn-primary btn-block" onClick={onInvite}><Ic.Cal size={16} />Invite to an interview</button>}
+      </div>
+    </Sheet>
+  );
+}
 
 function InterviewSheet({ a, listing, onClose, onDone }) {
   const [f, setF] = useState({ date: '', time: '10:00', duration: 30, mode: 'teams', link: '', place: 'Khanyisa Skills Institute, Braamfontein', notes: '' });

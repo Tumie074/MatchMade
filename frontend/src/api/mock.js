@@ -74,7 +74,7 @@ export async function loginAsRecruiter() {
   W.accounts[RECRUITER.id] ||= { ...newAccount(), consent: [{ consent_type: 'popia' }] };
   persist(); return { user: W.user };
 }
-export async function resetDemo() { W = freshWorld(); persist(); }
+export async function resetDemo() { W = freshWorld(); persist(); await videoStore('readwrite', (st) => st.clear()).catch(() => {}); }
 export async function logout() { W.user = null; persist(); }
 export async function session() { return W.user ? { user: W.user } : null; }
 
@@ -134,6 +134,12 @@ export async function getOpportunity(id) {
     reported: !!W.reports[id + ':' + W.user.id],
     application: myApplication(id) ? withDue(clone(myApplication(id))) : null,
     feedback_stats: o.partner_id ? partnerFeedbackStats(o.partner_id) : null,
+    trust: [
+      ...(o.partner_id ? ['Organisation verified by Match Made: company registration 2019/123456/07 checked on CIPC.'] : ['Approved by a Match Made reviewer before it went live.']),
+      `${o.partner_id ? 'Posted directly by the organisation' : 'Closing date checked on the official source'} on ${o.verified_on}.`,
+      'Scanned for application fees: none asked. Real opportunities never charge you to apply.',
+      'Anyone can report it: 3 reports hide it until a person checks it again.',
+    ],
   };
 }
 export async function reportOpportunity(id, reason) {
@@ -258,11 +264,94 @@ export async function markApplied(oid) {
 }
 
 // ---------- recruiter (partner) ----------
+// ---------- introduction video (demo: kept in this browser's IndexedDB, keyed by account) ----------
+const VIDEO_TYPES = ['video/webm', 'video/mp4', 'video/quicktime'];
+function videoStore(mode, fn) {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') { reject(new Error('This browser cannot store videos.')); return; }
+    const open = indexedDB.open('mm-demo-videos', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('videos');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('videos', mode);
+      const req = fn(tx.objectStore('videos'));
+      tx.oncomplete = () => { open.result.close(); resolve(req?.result); };
+      tx.onerror = () => { open.result.close(); reject(tx.error); };
+    };
+  });
+}
+const readVideo = (uid) => videoStore('readonly', (st) => st.get(uid)).catch(() => undefined);
+export async function getIntroVideoInfo() {
+  await wait();
+  need(W.user, 'Please sign in.', 401);
+  const v = await readVideo(W.user.id);
+  return v ? { exists: true, size_bytes: v.blob.size, content_type: v.blob.type.split(';')[0], created_at: v.created_at } : { exists: false };
+}
+export async function putIntroVideo(blob) {
+  await wait();
+  need(W.user?.role === 'youth', 'Please sign in.', 401);
+  need(VIDEO_TYPES.includes((blob.type || '').split(';')[0]), 'Upload a WebM or MP4 video.', 415);
+  need(blob.size > 0 && blob.size <= 20 * 1024 * 1024, 'That video is too big. Keep it under a minute.', 413);
+  await videoStore('readwrite', (st) => st.put({ blob, created_at: new Date().toISOString() }, W.user.id));
+  return getIntroVideoInfo();
+}
+export async function getIntroVideo() {
+  need(W.user, 'Please sign in.', 401);
+  return (await readVideo(W.user.id))?.blob || null;
+}
+export async function deleteIntroVideo() {
+  need(W.user, 'Please sign in.', 401);
+  await videoStore('readwrite', (st) => st.delete(W.user.id)).catch(() => {});
+  return null;
+}
+export async function getApplicantVideo(appId) {
+  need(W.user?.role === 'recruiter', 'Recruiters only.', 403);
+  const ap = W.applications.find((a) => a.id === appId);
+  const v = ap && (await readVideo(ap.applicant.id));
+  need(v, "This applicant hasn't shared an introduction video.", 404);
+  return v.blob;
+}
+
+// ---------- profile photo (demo: this browser's IndexedDB) ----------
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export async function getPhotoInfo() {
+  need(W.user, 'Please sign in.', 401);
+  const v = await readVideo(W.user.id + ':photo');
+  return v ? { exists: true, size_bytes: v.blob.size, content_type: v.blob.type, created_at: v.created_at } : { exists: false };
+}
+export async function putPhoto(blob) {
+  need(W.user?.role === 'youth', 'Please sign in.', 401);
+  need(PHOTO_TYPES.includes(blob.type), 'Upload a JPG, PNG or WebP photo.', 415);
+  need(blob.size <= 2 * 1024 * 1024, 'That photo is too big (2 MB at most).', 413);
+  await videoStore('readwrite', (st) => st.put({ blob, created_at: new Date().toISOString() }, W.user.id + ':photo'));
+  return getPhotoInfo();
+}
+export async function getPhoto() { return W.user ? (await readVideo(W.user.id + ':photo'))?.blob || null : null; }
+export async function deletePhoto() { need(W.user, 'Please sign in.', 401); await videoStore('readwrite', (st) => st.delete(W.user.id + ':photo')).catch(() => {}); return null; }
+export async function getApplicantPhoto(appId) {
+  const ap = W.applications.find((a) => a.id === appId);
+  const v = ap && (await readVideo(ap.applicant.id + ':photo'));
+  need(v, "This applicant hasn't added a photo.", 404);
+  return v.blob;
+}
+export async function getProviders() { return { google_client_id: null }; } // Google sign-in needs the live server
+
+// ---------- organisation verification (demo: the demo organisation is verified) ----------
+const DEMO_ORG = () => ({ id: 'p-demo', organisation: W.user?.org || 'Khanyisa Skills Institute (fictional)', contact_email: 'talent@khanyisa.example', registration_number: '2019/123456/07', website: 'https://khanyisa.example', verified_at: '2026-11-01T09:00:00Z', verification_notes: 'Demo organisation (fictional): registration checked on CIPC.', email_matches_website: true, pending_listings: 0 });
+export async function updateOrganisation(o) { return { ...DEMO_ORG(), ...o }; }
+export async function getOrganisations() { await wait(); return [DEMO_ORG()]; }
+export async function verifyOrganisation(_id, o) { return { ...DEMO_ORG(), ...o }; }
+export async function unverifyOrganisation() { return { ...DEMO_ORG(), verified_at: null }; }
+
 export async function getRecruiterOverview() {
   await wait();
   need(W.user?.role === 'recruiter', 'Recruiters only.', 403);
+  const ids = [...new Set(W.applications.map((a) => a.applicant.id))];
+  const withVideo = new Set((await Promise.all(ids.map(async (id) => ((await readVideo(id)) ? id : null)))).filter(Boolean));
+  const withPhoto = new Set((await Promise.all(ids.map(async (id) => ((await readVideo(id + ':photo')) ? id : null)))).filter(Boolean));
   const listings = allOpps().filter((o) => o.partner_id === W.user.partner_id).map((o) => {
-    const apps = W.applications.filter((a) => a.opportunity_id === o.id).map((a) => withDue(clone(a)));
+    const apps = W.applications.filter((a) => a.opportunity_id === o.id).map((a) => withDue(clone(a)))
+      .map((a) => ({ ...a, applicant: { ...a.applicant, has_video: withVideo.has(a.applicant.id), has_photo: withPhoto.has(a.applicant.id) } }));
     return { id: o.id, title: o.title, type: o.type, level: o.level, closes_on: o.closes_on, closed: !isOpen(o), feedback_due_on: addDays(o.closes_on, FEEDBACK_DUE_DAYS), rules: o.rules, applicants: apps, pool: poolStats(o.rules), invited: W.invites[o.id] || 0 };
   }).sort((x, y) => Number(y.closed) - Number(x.closed) || x.closes_on.localeCompare(y.closes_on));
   const all = listings.flatMap((l) => l.applicants);
@@ -272,6 +361,8 @@ export async function getRecruiterOverview() {
     listings,
     stats: { applicants: all.length, feedback_given: all.filter((a) => a.feedback).length, overdue, due_days: FEEDBACK_DUE_DAYS },
     can_post: overdue === 0,
+    verified: true,
+    organisation: DEMO_ORG(),
     courses: [...CERTIFICATES, ...PROGRAMMES].map((c) => ({ id: c.id, name: c.name, provider: c.provider, kind: c.kind })),
   };
 }

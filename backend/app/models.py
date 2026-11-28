@@ -19,6 +19,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
@@ -56,6 +57,14 @@ class Partner(Base):
     contact_email: Mapped[str | None] = mapped_column(Text)
     plan: Mapped[str] = mapped_column(Text, default="free")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # 006: verified by a Match Made reviewer before listings go live without review
+    registration_number: Mapped[str | None] = mapped_column(Text)  # CIPC, e.g. 2019/123456/07
+    website: Mapped[str | None] = mapped_column(Text)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The reviewer's user id. PostgreSQL enforces the link (migration 006); left out of the model because
+    # users -> partners -> users would be a cycle that SQLite can't drop in order on a demo reset.
+    verified_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    verification_notes: Mapped[str | None] = mapped_column(Text)
 
 
 class User(Base):
@@ -64,6 +73,7 @@ class User(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     b2c_subject_id: Mapped[str | None] = mapped_column(Text, unique=True)
+    google_sub: Mapped[str | None] = mapped_column(Text, unique=True)  # 006: Sign in with Google
     email: Mapped[str | None] = mapped_column(Text, unique=True)
     phone: Mapped[str | None] = mapped_column(Text)
     password_hash: Mapped[str | None] = mapped_column(Text)
@@ -365,6 +375,34 @@ class Application(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
     opportunity: Mapped[Opportunity] = relationship()
+
+
+class IntroVideo(Base):
+    """A young person's optional introduction video (005). Only partners whose listing they applied to,
+    with partner_share consent, can watch it."""
+
+    __tablename__ = "intro_videos"
+    __table_args__ = {"schema": SCHEMA}
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), primary_key=True)
+    content_type: Mapped[str] = mapped_column(Text)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ProfilePhoto(Base):
+    """An optional profile photo (006), encrypted at rest. Shown to the person, and to partners whose listing
+    they applied to with partner_share consent."""
+
+    __tablename__ = "profile_photos"
+    __table_args__ = {"schema": SCHEMA}
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), primary_key=True)
+    content_type: Mapped[str] = mapped_column(Text)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class GraphSyncOutbox(Base):

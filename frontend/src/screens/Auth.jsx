@@ -4,6 +4,7 @@ import { useApp } from '../App.jsx';
 import { Link } from '../router.jsx';
 import { ErrorBox, TopBack } from '../components/UI.jsx';
 import { GeoCorner } from '../components/Geo.jsx';
+import GoogleButton from '../components/GoogleButton.jsx';
 
 export default function Auth({ mode }) {
   const signup = mode === 'signup';
@@ -30,6 +31,7 @@ export default function Auth({ mode }) {
         <h1 className="display" style={{ fontSize: 30, maxWidth: '75%' }}>{signup ? <>Create your <em>account</em></> : <>Welcome <em>back</em></>}</h1>
       </div>
       <p className="muted">{signup ? 'Step 1 of 3 · then privacy consent and your profile.' : 'Log in to see your matches.'}</p>
+      <GoogleButton signup={signup} onSignedIn={refreshSession} />
       <form className="stack" onSubmit={submit} noValidate>
         <label className="field"><span>Email</span>
           <input className="input" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

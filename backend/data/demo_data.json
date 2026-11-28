@@ -945,6 +945,8 @@
   "demo_partner": {
     "organisation": "Khanyisa Skills Institute (fictional)",
     "contact_email": "talent@demo.matchmade.local",
+    "registration_number": "2019/123456/07",
+    "website": "https://khanyisa.example",
     "email": "recruiter@demo.matchmade.local",
     "password": "recruiter-demo-2026"
   },

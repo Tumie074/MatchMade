@@ -18,14 +18,17 @@ from ..models import (
     AdvertVersion,
     ListingDecision,
     Opportunity,
+    Partner,
     Report,
     RequiredDocument,
     Rule,
     User,
 )
-from ..schemas import DecisionIn, ExtractIn, ExtractOut, OpportunitySummary, ReviewItem, RuleOut
+from ..schemas import (
+    DecisionIn, ExtractIn, ExtractOut, OpportunitySummary, OrganisationIn, OrganisationOut, ReviewItem, RuleOut,
+)
 from ..security import admin_user
-from ..services import enqueue_graph_event, report_count
+from ..services import enqueue_graph_event, organisation_out, report_count
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -50,6 +53,8 @@ def review_queue(_: User = Depends(admin_user), db: Session = Depends(get_db)) -
         reasons: list[str] = []
         if o.status == "pending":
             reasons.append("Waiting for review.")
+            if o.partner_id and (p := db.get(Partner, o.partner_id)) and p.verified_at is None:
+                reasons.append(f"Posted by {p.organisation}, which isn't verified yet: verify the organisation first.")
         if o.status == "hidden":
             reasons.append("Hidden after user reports (BR-10).")
         if low:
@@ -173,3 +178,41 @@ def extract_advert(body: ExtractIn, admin: User = Depends(admin_user), db: Sessi
         opportunity=OpportunitySummary.model_validate(opp), status=opp.status, asks_for_fee=opp.asks_for_fee,
         rules=rules, required_documents=list(ex.documents), warnings=warnings,
     )
+
+
+# ---------- Organisation verification: a partner's listings go live without review only once verified ----------
+
+@router.get("/organisations", response_model=list[OrganisationOut])
+def organisations(_: User = Depends(admin_user), db: Session = Depends(get_db)) -> list[OrganisationOut]:
+    """Every partner organisation, unverified first."""
+    partners = db.scalars(select(Partner).order_by(Partner.verified_at.is_not(None), Partner.organisation))
+    return [organisation_out(db, p) for p in partners]
+
+
+@router.post("/organisations/{partner_id}/verify", response_model=OrganisationOut)
+def verify_organisation(partner_id: uuid.UUID, body: OrganisationIn, admin: User = Depends(admin_user),
+                        db: Session = Depends(get_db)) -> OrganisationOut:
+    """Mark an organisation verified after checking, by hand: the CIPC registration number on the CIPC
+    BizPortal (the company exists and is active), that the website belongs to it, and that the contact
+    email uses the same domain or was confirmed by phone. The checks are recorded in the notes."""
+    p = db.get(Partner, partner_id)
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
+    p.registration_number, p.website = body.registration_number, body.website
+    p.verified_at, p.verified_by = datetime.now(timezone.utc), admin.id
+    p.verification_notes = (body.notes or "").strip() or "Registration checked on CIPC; website and contact confirmed."
+    db.commit()
+    return organisation_out(db, p)
+
+
+@router.post("/organisations/{partner_id}/unverify", response_model=OrganisationOut)
+def unverify_organisation(partner_id: uuid.UUID, admin: User = Depends(admin_user),
+                          db: Session = Depends(get_db)) -> OrganisationOut:
+    """Withdraw verification (e.g. after scam reports). New listings go back to waiting for review."""
+    p = db.get(Partner, partner_id)
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
+    p.verified_at, p.verified_by = None, None
+    p.verification_notes = f"Verification withdrawn by admin {admin.id}."
+    db.commit()
+    return organisation_out(db, p)

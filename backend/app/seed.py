@@ -128,9 +128,19 @@ def seed(db: Session, with_users: bool = True, today: date | None = None) -> Non
         org = data["demo_partner"]["organisation"]
         partner = db.scalar(select(Partner).where(Partner.organisation == org))
         if partner is None:
-            partner = Partner(organisation=org, contact_email=data["demo_partner"].get("contact_email"))
+            dp = data["demo_partner"]
+            partner = Partner(organisation=org, contact_email=dp.get("contact_email"),
+                              registration_number=dp.get("registration_number"), website=dp.get("website"),
+                              verified_at=datetime.now(timezone.utc),
+                              verification_notes="Demo organisation (fictional): registration checked on CIPC.")
             db.add(partner)
             db.flush()
+        elif partner.verified_at is None and not partner.registration_number:
+            # A database from before migration 006: the demo organisation was trusted then, so keep it verified.
+            dp = data["demo_partner"]
+            partner.registration_number, partner.website = dp.get("registration_number"), dp.get("website")
+            partner.verified_at = datetime.now(timezone.utc)
+            partner.verification_notes = "Demo organisation (fictional): registration checked on CIPC."
 
     for o in data["opportunities"]:
         if db.scalar(select(Opportunity).where(Opportunity.slug == o["slug"])):

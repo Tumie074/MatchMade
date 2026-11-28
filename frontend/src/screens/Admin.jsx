@@ -34,6 +34,8 @@ export default function Admin() {
         <button role="tab" className="tab" aria-selected={tab === 'reported'} onClick={() => { setTab('reported'); setSel(null); }}>Hidden by reports<span className="count">{q.data.filter((x) => x.report_count >= 3).length}</span></button>
       </div>
 
+      <Organisations />
+
       {api.extractAdvert && <PasteAdvert onDone={(id) => { setTab('new'); setSel(id); q.reload(); }} />}
 
       {!cur && <div className="card empty">All caught up. Nothing waiting for review.</div>}
@@ -114,5 +116,57 @@ function PasteAdvert({ onDone }) {
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
       </div>
     </form>
+  );
+}
+
+
+// Partner organisations: verified ones post straight to young people; the rest wait in the queue above.
+function Organisations() {
+  const q = useAsync(() => api.getOrganisations(), []);
+  const [open, setOpen] = useState(null);
+  const [f, setF] = useState({});
+  const [err, setErr] = useState(null);
+  if (!q.data) return null;
+  const waiting = q.data.filter((o) => !o.verified_at);
+  async function verify(o) {
+    setErr(null);
+    try {
+      await api.verifyOrganisation(o.id, { registration_number: f.registration_number || o.registration_number || '', website: f.website || o.website || '', notes: f.notes || '' });
+      toast(`${o.organisation} verified`); setOpen(null); setF({}); q.reload();
+    } catch (e) { setErr(e); }
+  }
+  async function withdraw(o) { await api.unverifyOrganisation(o.id); toast('Verification withdrawn'); q.reload(); }
+  return (
+    <details className="card" open={waiting.length > 0}>
+      <summary className="row between" style={{ cursor: 'pointer' }}>
+        <b>Organisations</b>
+        <span className={`tag ${waiting.length ? 'tag-check' : 'tag-yes'}`}>{waiting.length ? `${waiting.length} to verify` : 'All verified'}</span>
+      </summary>
+      <p className="tiny muted">Check the registration number on the CIPC BizPortal (company exists and is active), that the website belongs to the organisation, and that the contact email uses the same domain (or confirm by phone). Then verify.</p>
+      <ul className="list-plain stack">
+        {q.data.map((o) => (
+          <li key={o.id} className="card-soft stack" style={{ gap: 8 }}>
+            <div className="row between wrap">
+              <div><b>{o.organisation}</b><div className="tiny muted">{o.contact_email || 'no contact email'} · {o.website || 'no website'} · CIPC {o.registration_number || 'not sent yet'}</div></div>
+              {o.verified_at ? <span className="tag tag-yes"><Ic.Shield size={14} />Verified {fmtDate(o.verified_at)}</span> : <span className="tag tag-check">Not verified{o.pending_listings ? ` · ${o.pending_listings} listing(s) waiting` : ''}</span>}
+            </div>
+            {!o.verified_at && o.registration_number && (
+              <div className={`tiny ${o.email_matches_website ? '' : 'muted'}`}>{o.email_matches_website ? '✓ Contact email matches the website domain' : '! Contact email does not match the website: confirm by phone'}</div>
+            )}
+            {o.verified_at ? (
+              <div className="row between wrap"><span className="tiny muted">{o.verification_notes}</span><button className="btn btn-sm btn-ghost" onClick={() => withdraw(o)}>Withdraw</button></div>
+            ) : open === o.id ? (
+              <div className="row wrap" style={{ gap: 8, alignItems: 'flex-end' }}>
+                <input className="input" style={{ flex: '1 1 160px' }} placeholder="CIPC 2019/123456/07" defaultValue={o.registration_number || ''} onChange={(e) => setF({ ...f, registration_number: e.target.value.trim() })} />
+                <input className="input" style={{ flex: '1 1 200px' }} placeholder="https://…" defaultValue={o.website || ''} onChange={(e) => setF({ ...f, website: e.target.value.trim() })} />
+                <input className="input" style={{ flex: '2 1 240px' }} placeholder="What you checked (e.g. Active on CIPC, phoned HR)" onChange={(e) => setF({ ...f, notes: e.target.value })} />
+                <button className="btn btn-sm btn-primary" onClick={() => verify(o)}>Verify</button>
+              </div>
+            ) : <button className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => { setOpen(o.id); setF({}); }}>Check and verify</button>}
+          </li>
+        ))}
+      </ul>
+      {err && <ErrorBox error={err} />}
+    </details>
   );
 }

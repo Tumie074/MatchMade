@@ -4,6 +4,8 @@ import { useApp } from '../App.jsx';
 import { navigate } from '../router.jsx';
 import { AREAS, FIELDS, GOALS, INTERESTS, PROVINCES, QUALIFICATIONS, SKILLS, STATUSES } from '../api/reference.js';
 import { ErrorBox, TopBack, toast } from '../components/UI.jsx';
+import IntroVideo from '../components/IntroVideo.jsx';
+import { PhotoPicker } from '../components/Photo.jsx';
 
 const EMPTY = { name: '', nqf_level: '', qualification_title: '', field_of_study_code: '', average_pct: '', province_code: '', area_code: '', birth_year: '', employment_status: '', skill_codes: [], interests: [], goals: [], experience_years: 0, experience_field_code: '' };
 
@@ -46,6 +48,8 @@ export default function Profile({ editing }) {
       <div className="progress" style={{ margin: '8px 0 18px' }} aria-label={`${pct}% complete`}><i style={{ width: pct + '%' }} /></div>
 
       <form className="stack-lg" onSubmit={save}>
+        <PhotoPicker name={f.name} />
+
         <label className="field"><span>First name (optional)</span>
           <input className="input" value={f.name} onChange={set('name')} autoComplete="given-name" />
         </label>
@@ -151,6 +155,8 @@ export default function Profile({ editing }) {
             ))}
           </div>
         </fieldset>
+
+        <IntroVideo />
 
         {err && <ErrorBox error={err} />}
         <button className="btn btn-primary btn-block" disabled={busy || done < required.length}>{busy ? 'Saving…' : profile ? 'Save changes' : 'Show my matches'}</button>

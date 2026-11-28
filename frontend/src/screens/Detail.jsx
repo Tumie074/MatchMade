@@ -160,8 +160,12 @@ export default function Detail({ id }) {
       )}
 
       <section className="card stack" aria-labelledby="shield-h">
-        <div className="row"><span className="doc-ico" style={{ background: 'var(--yes-bg)', color: 'var(--yes)' }}><Ic.Shield /></span><h2 id="shield-h" className="h3 grow">Scam shield</h2></div>
-        <div className="small">Checked on <b>{o.source.name.toLowerCase()}</b> on {fmtDate(o.verified_on)}. No application fees requested.</div>
+        <div className="row"><span className="doc-ico" style={{ background: 'var(--yes-bg)', color: 'var(--yes)' }}><Ic.Shield /></span><h2 id="shield-h" className="h3 grow">Why you can trust this listing</h2></div>
+        {m.trust?.length ? (
+          <ul className="list-plain stack" style={{ gap: 8 }}>
+            {m.trust.map((t) => <li key={t} className="row small" style={{ alignItems: 'flex-start', gap: 8 }}><Ic.Check size={16} style={{ color: 'var(--yes)', flex: 'none', marginTop: 2 }} />{t}</li>)}
+          </ul>
+        ) : <div className="small">Checked on <b>{o.source.name.toLowerCase()}</b> on {fmtDate(o.verified_on)}. No application fees requested.</div>}
         <div className="small muted">Real employers and SETAs never ask you to pay to apply. If anyone asks for money, report it.</div>
         <button className="btn btn-ghost btn-sm" onClick={() => setReportOpen(true)} disabled={m.reported}><Ic.Flag size={16} />{m.reported ? 'Reported — thank you' : 'Report this listing'}</button>
       </section>

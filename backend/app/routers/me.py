@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
@@ -16,14 +16,18 @@ from ..models import (
     Application,
     ConsentRecord,
     Document,
+    IntroVideo,
     MatchResult,
     NotificationPreference,
+    ProfilePhoto,
     Opportunity,
     Profile,
     SavedItem,
     User,
 )
-from ..schemas import ConsentIn, ConsentOut, DocumentIn, DocumentOut, PrefIn, ProfileIn, ProfileOut, UserOut
+from ..schemas import (
+    ConsentIn, ConsentOut, DocumentIn, DocumentOut, IntroVideoInfo, PrefIn, ProfileIn, ProfileOut, UserOut,
+)
 from ..services import skills_for
 from ..security import consented_youth, current_user, youth_user
 
@@ -141,6 +145,8 @@ def delete_account(user: User = Depends(youth_user), db: Session = Depends(get_d
     for item in db.scalars(select(SavedItem).where(SavedItem.user_id == uid)):
         db.delete(item)  # reminders go with it
     db.execute(delete(Document).where(Document.user_id == uid))
+    db.execute(delete(IntroVideo).where(IntroVideo.user_id == uid))
+    db.execute(delete(ProfilePhoto).where(ProfilePhoto.user_id == uid))
     db.execute(delete(NotificationPreference).where(NotificationPreference.user_id == uid))
     db.execute(delete(Profile).where(Profile.user_id == uid))
     now = datetime.now(timezone.utc)
@@ -168,6 +174,8 @@ def export_my_data(user: User = Depends(youth_user), db: Session = Depends(get_d
                           "applied_on": a.applied_on.isoformat(), "shared_name": a.applicant_name,
                           "shared_area": a.applicant_area, "interview": a.interview, "feedback": a.feedback}
                          for a in db.scalars(select(Application).where(Application.user_id == user.id))],
+        "intro_video": _video_info(db, user.id).model_dump(mode="json"),  # the file itself: GET /me/intro-video
+        "photo": media.info(db, ProfilePhoto, user.id).model_dump(mode="json"),  # the file: GET /me/photo
         "consents": [{"purpose": c.purpose, "policy_version": c.policy_version,
                       "granted_at": c.granted_at.isoformat(),
                       "revoked_at": c.revoked_at.isoformat() if c.revoked_at else None} for c in consents],
@@ -196,5 +204,71 @@ def delete_document(doc_id: uuid.UUID, user: User = Depends(consented_youth),
     if doc is None or doc.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found.")
     db.delete(doc)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- introduction video (005) and profile photo (006): encrypted at rest, see app/media.py ----------
+from .. import media  # noqa: E402
+
+
+def looks_like_video(data: bytes, content_type: str) -> bool:
+    return media.sniff(data, content_type)
+
+
+def _video_info(db: Session, user_id: uuid.UUID) -> IntroVideoInfo:
+    return media.info(db, IntroVideo, user_id)
+
+
+@router.get("/me/intro-video/info", response_model=IntroVideoInfo)
+def intro_video_info(user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> IntroVideoInfo:
+    return media.info(db, IntroVideo, user.id)
+
+
+@router.put("/me/intro-video", response_model=IntroVideoInfo)
+async def put_intro_video(request: Request, user: User = Depends(consented_youth),
+                          db: Session = Depends(get_db)) -> IntroVideoInfo:
+    """Upload (or replace) your introduction video: send the file as the request body with its video
+    Content-Type. Optional. Only partners whose listing you applied to can watch it. Encrypted at rest."""
+    ctype, data = await media.read_upload(request, media.VIDEO)
+    media.save(db, IntroVideo, user.id, ctype, data)
+    return media.info(db, IntroVideo, user.id)
+
+
+@router.get("/me/intro-video")
+def get_intro_video(user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> Response:
+    return media.serve(db, IntroVideo, user.id, "You haven't recorded an introduction video.")
+
+
+@router.delete("/me/intro-video", status_code=status.HTTP_204_NO_CONTENT)
+def delete_intro_video(user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> Response:
+    db.execute(delete(IntroVideo).where(IntroVideo.user_id == user.id))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/me/photo/info", response_model=IntroVideoInfo)
+def photo_info(user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> IntroVideoInfo:
+    return media.info(db, ProfilePhoto, user.id)
+
+
+@router.put("/me/photo", response_model=IntroVideoInfo)
+async def put_photo(request: Request, user: User = Depends(consented_youth),
+                    db: Session = Depends(get_db)) -> IntroVideoInfo:
+    """Upload (or replace) your profile photo: JPG, PNG or WebP, 2 MB at most. The app shrinks it to a
+    small square first. Encrypted at rest; shown to partners only for listings you applied to."""
+    ctype, data = await media.read_upload(request, media.PHOTO)
+    media.save(db, ProfilePhoto, user.id, ctype, data)
+    return media.info(db, ProfilePhoto, user.id)
+
+
+@router.get("/me/photo")
+def get_photo(user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> Response:
+    return media.serve(db, ProfilePhoto, user.id, "You haven't added a photo.")
+
+
+@router.delete("/me/photo", status_code=status.HTTP_204_NO_CONTENT)
+def delete_photo(user: User = Depends(consented_youth), db: Session = Depends(get_db)) -> Response:
+    db.execute(delete(ProfilePhoto).where(ProfilePhoto.user_id == user.id))
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

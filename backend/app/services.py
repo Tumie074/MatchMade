@@ -223,10 +223,11 @@ def my_application_out(a: Application, today: date) -> MyApplicationOut:
                             partner=o.partner_id is not None, closes_on=o.closes_on)
 
 
-def partner_application_out(a: Application, today: date) -> PartnerApplicationOut:
+def partner_application_out(a: Application, today: date, has_video: bool = False,
+                            has_photo: bool = False) -> PartnerApplicationOut:
     return PartnerApplicationOut(
         **_application_fields(a, today),
-        applicant=ApplicantOut(name=a.applicant_name, area=a.applicant_area),
+        applicant=ApplicantOut(name=a.applicant_name, area=a.applicant_area, has_video=has_video, has_photo=has_photo),
         match=MatchSnapshotOut(met=a.rules_met, total=a.rules_total, readiness=a.readiness_pct),
     )
 
@@ -268,3 +269,39 @@ def pool_stats(pool: list[ProfileData], rules: list[RuleData], today: date) -> P
         elif sum(c.status == "fail" for c in ev.checks) == 1:
             one_away += 1
     return PoolOut(qualified=qualified, one_away=one_away, by_level=by_level, pool_size=len(pool))
+
+
+def organisation_out(db: Session, p) -> "OrganisationOut":
+    from urllib.parse import urlparse
+
+    from .models import Opportunity as _Opp
+    from .schemas import OrganisationOut
+    site = (urlparse(p.website).hostname or "").removeprefix("www.") if p.website else ""
+    mail = (p.contact_email or "").rpartition("@")[2].lower()
+    pending = db.scalar(select(func.count()).select_from(_Opp).where(_Opp.partner_id == p.id, _Opp.status == "pending"))
+    return OrganisationOut(id=p.id, organisation=p.organisation, contact_email=p.contact_email,
+                           registration_number=p.registration_number, website=p.website, verified_at=p.verified_at,
+                           verification_notes=p.verification_notes,
+                           email_matches_website=bool(site and mail and (mail == site or mail.endswith("." + site))),
+                           pending_listings=pending or 0)
+
+
+def trust_checks(db: Session, o) -> list[str]:
+    """Plain-language list of what was checked before this listing reached young people."""
+    from .models import ListingDecision, Partner
+    out: list[str] = []
+    partner = db.get(Partner, o.partner_id) if o.partner_id else None
+    if partner and partner.verified_at:
+        out.append(f"Organisation verified by Match Made: company registration {partner.registration_number} "
+                   f"checked on {partner.verified_at:%d %b %Y}.")
+    reviewed = db.scalar(select(ListingDecision.id).where(ListingDecision.opportunity_id == o.id,
+                                                          ListingDecision.decision == "publish",
+                                                          ListingDecision.admin_id.is_not(None)))
+    if reviewed:
+        out.append("Approved by a Match Made reviewer before it went live.")
+    if o.verified_on:
+        out.append(("Posted directly by the organisation" if partner else "Closing date checked on the official source")
+                   + f" on {o.verified_on:%d %b %Y}.")
+    out.append("Scanned for application fees: none asked. Real opportunities never charge you to apply.")
+    out.append("Anyone can report it: 3 reports hide it until a person checks it again.")
+    return out

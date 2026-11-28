@@ -6,6 +6,7 @@ import { Link } from '../router.jsx';
 import { areaName, fieldName, provinceName, typeName, INTERESTS, LEVELS, levelName } from '../api/reference.js';
 import { closesText, daysUntil, DataMeter, ErrorBox, Loading, Ring, SignOutButton, toast, useAsync } from '../components/UI.jsx';
 import { OrgLogo, GeoCorner } from '../components/Geo.jsx';
+import { Avatar, useMyPhoto } from '../components/Photo.jsx';
 import * as Ic from '../components/Icons.jsx';
 
 const TABS = [
@@ -39,11 +40,12 @@ export default function Home({ savedOnly }) {
 
   const where = profile.area_code ? `${areaName(profile.area_code)}, ${provinceName(profile.province_code)}` : provinceName(profile.province_code);
   const initials = (profile.name || 'You').slice(0, 1).toUpperCase();
+  const photo = useMyPhoto();
 
   return (
     <div className="page stack-lg">
       <header className="topbar" style={{ marginBottom: 0 }}>
-        <span className="avatar" aria-hidden="true">{initials}</span>
+        <Avatar name={initials} src={photo} />
         <div className="grow">
           <div className="small muted">{savedOnly ? t('home.saved') : `${t('home.hello')}${profile.name ? ', ' + profile.name : ''}`}</div>
           <div className="row small" style={{ gap: 4 }}><Ic.Pin size={16} /><b>{where}</b></div>

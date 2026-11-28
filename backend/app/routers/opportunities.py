@@ -48,6 +48,7 @@ from ..services import (
     enqueue_graph_event,
     evaluate_for_user,
     feedback_stats,
+    trust_checks,
     is_visible,
     my_application_out,
     opportunity_data,
@@ -154,6 +155,7 @@ def opportunity_detail(opp_id: uuid.UUID, user: User = Depends(consented_youth),
     mine = db.scalar(select(Application).where(Application.user_id == user.id, Application.opportunity_id == o.id))
     out.application = my_application_out(mine, now) if mine else None
     out.feedback_stats = feedback_stats(db, o.partner_id, now) if o.partner_id else None
+    out.trust = trust_checks(db, o)
     return out
 
 

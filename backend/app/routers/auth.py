@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import User
 from ..rate_limit import limit_login
-from ..schemas import LoginIn, RegisterIn, TokenOut
-from ..security import create_access_token, hash_password, verify_password
+from ..config import get_settings
+from ..schemas import GoogleIn, LoginIn, ProvidersOut, RegisterIn, TokenOut
+from ..security import create_access_token, hash_password, verify_google_token, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -64,3 +65,35 @@ def logout() -> Response:
 def refresh() -> None:
     """Refresh tokens come in a later release. The app then asks the user to sign in again."""
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Please sign in again.")
+
+
+@router.get("/providers", response_model=ProvidersOut)
+def providers() -> ProvidersOut:
+    """Which extra sign-in options are switched on (the app shows the Google button only when set)."""
+    return ProvidersOut(google_client_id=get_settings().google_client_id or None)
+
+
+@router.post("/google", response_model=TokenOut, dependencies=[Depends(limit_login)])
+def google_sign_in(body: GoogleIn, db: Session = Depends(get_db)) -> TokenOut:
+    """Sign in (or sign up) with Google. The app sends the ID token Google gave it; we check Google's
+    signature, that it was issued for our app, that it hasn't expired, and that Google verified the email.
+    We never see the Google password. New accounts are young people's accounts; they still give POPIA
+    consent before any profile data is stored."""
+    claims = verify_google_token(body.credential)
+    sub, email = claims["sub"], claims["email"].strip().lower()
+    user = db.scalar(select(User).where(User.google_sub == sub))
+    if user is None:
+        user = db.scalar(select(User).where(User.email == email))
+        if user is not None:
+            if user.role != "youth":
+                # Staff and partner accounts keep their password sign-in; linking them is a manual step.
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "Sign in to this account with your email and password.")
+            user.google_sub = sub  # same verified email: link Google to the existing account
+        else:
+            user = User(email=email, google_sub=sub, role="youth")
+            db.add(user)
+    if user.deleted_at is not None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account was deleted.")
+    db.commit()
+    db.refresh(user)
+    return TokenOut(access_token=create_access_token(user), role=user.role)

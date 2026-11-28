@@ -70,7 +70,7 @@ export function BottomNav() {
 export function SignOutButton({ className = 'btn btn-sm btn-ghost' }) {
   const t = useT();
   return (
-    <button type="button" className={className} onClick={async () => { await api.logout(); location.hash = '#/'; location.reload(); }}>
+    <button type="button" className={className} onClick={async () => { await api.logout(); window.google?.accounts?.id?.disableAutoSelect?.(); location.hash = '#/'; location.reload(); }}>
       {className.includes('nav-signout') && <Ic.Logout />}{t('nav.signout')}
     </button>
   );

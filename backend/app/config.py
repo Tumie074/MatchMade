@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # SQLite works with no setup; docker-compose sets a PostgreSQL URL.
     database_url: str = "sqlite:///./matchmade.db"
 
+    # "production" turns on the safety checks in app.main (real secrets required, HTTPS-only headers).
+    environment: str = "development"
+
     jwt_secret: str = "dev-only-change-me"
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 30
@@ -45,6 +48,14 @@ class Settings(BaseSettings):
     # Normally empty: the seed moves demo dates to match the real date. Set it only to freeze
     # "today" for the API (e.g. DEMO_TODAY=2026-11-14 with data seeded for that day).
     demo_today: date | None = None
+
+    # Encryption at rest for photos and introduction videos (AES-256-GCM). A base64 32-byte key:
+    #   python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+    # Empty in development: a key is derived from JWT_SECRET. Required in production.
+    data_encryption_key: str = ""
+
+    # "Sign in with Google": the OAuth client ID from Google Cloud Console. Empty = the button is hidden.
+    google_client_id: str = ""
 
     # First admin account, created by `python -m app.seed`.
     admin_email: str = "admin@matchmade.local"

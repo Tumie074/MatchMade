@@ -216,6 +216,7 @@ class MatchOut(BaseModel):
     saved: bool = False
     advert_text: str | None = Field(default=None, description="Only on GET /opportunities/{id}.")
     reported: bool = False
+    trust: list[str] = Field(default_factory=list, description="What Match Made checked about this listing (detail only).")
     application: MyApplicationOut | None = Field(default=None, description="Only on GET /opportunities/{id}.")
     feedback_stats: FeedbackStatsOut | None = Field(default=None, description="Partner listings, on the detail only.")
 
@@ -349,6 +350,33 @@ class ListingIn(BaseModel):
 class ListingCreatedOut(BaseModel):
     id: uuid.UUID
     pool: PoolOut
+    status: str = Field(default="live", description="'pending' while the organisation isn't verified yet.")
+
+
+class OrganisationIn(BaseModel):
+    registration_number: str = Field(pattern=r"^\d{4}/\d{6}/\d{2}$", description="CIPC number, e.g. 2019/123456/07")
+    website: str = Field(pattern=r"^https://[^\s/]+\.[^\s]+$", max_length=200)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class OrganisationOut(BaseModel):
+    id: uuid.UUID
+    organisation: str
+    contact_email: str | None
+    registration_number: str | None
+    website: str | None
+    verified_at: datetime | None
+    verification_notes: str | None = None
+    email_matches_website: bool = Field(description="The contact email's domain is the website's domain.")
+    pending_listings: int = 0
+
+
+class GoogleIn(BaseModel):
+    credential: str = Field(min_length=20, max_length=4096, description="The ID token from Google Identity Services.")
+
+
+class ProvidersOut(BaseModel):
+    google_client_id: str | None = None
 
 
 class InterviewIn(BaseModel):
@@ -383,6 +411,15 @@ class StatusIn(BaseModel):
 class ApplicantOut(BaseModel):
     name: str
     area: str | None
+    has_video: bool = False
+    has_photo: bool = False
+
+
+class IntroVideoInfo(BaseModel):
+    exists: bool
+    size_bytes: int | None = None
+    content_type: str | None = None
+    created_at: datetime | None = None
 
 
 class MatchSnapshotOut(BaseModel):
@@ -430,4 +467,6 @@ class PartnerOverviewOut(BaseModel):
     listings: list[PartnerListingOut]
     stats: PartnerStatsOut
     can_post: bool = Field(description="False while any applicant's feedback is overdue.")
+    verified: bool = Field(default=True, description="False until a Match Made reviewer verifies the organisation.")
+    organisation: OrganisationOut | None = None
     courses: list[CourseOut] = Field(description="Courses a partner can suggest as a next step in feedback.")

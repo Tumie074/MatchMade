@@ -434,3 +434,15 @@ h1, h2, h3, .display, .h2, .h3, .match-title { font-weight: 560; letter-spacing:
   .nav-signout:hover { color: var(--no); }
   .nav-signout svg { width: 22px; height: 22px; }
 }
+
+/* Introduction video */
+.iv-frame { width: 100%; aspect-ratio: 4 / 3; max-height: 420px; background: #0b1430; border-radius: 18px; object-fit: cover; display: block; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; display: inline-block; animation: rec 1s ease-in-out infinite; }
+@keyframes rec { 50% { opacity: .3; } }
+.respond[open] { flex-basis: 100%; }
+
+/* Photo, Google button */
+.avatar-img { object-fit: cover; padding: 0; background: var(--brand-50); }
+.google-btn { min-height: 44px; display: flex; justify-content: center; }
+.or-line { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.or-line::before, .or-line::after { content: ""; flex: 1; height: 1px; background: var(--line); }

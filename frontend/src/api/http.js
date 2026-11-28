@@ -48,6 +48,26 @@ async function call(path, { method = 'GET', body } = {}) {
   return res.status === 204 ? null : res.json();
 }
 
+// Binary requests (the introduction video): same auth and errors as call(), but the body and reply are files.
+async function raw(path, { method = 'GET', body, type } = {}) {
+  let res;
+  try {
+    res = await fetch(BASE + path, {
+      method, body,
+      headers: { ...(type ? { 'Content-Type': type } : {}), ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+    });
+  } catch {
+    const e = new Error("Can't reach the Match Made server. Check your connection."); e.status = 0; throw e;
+  }
+  if (res.status === 401) keep(null);
+  if (!res.ok) {
+    let detail = null;
+    try { detail = (await res.json()).detail; } catch { /* not JSON */ }
+    const e = new Error(message(detail, res.status)); e.status = res.status; throw e;
+  }
+  return res;
+}
+
 // ---------- translation tables ----------
 const NQF_NAME = { 4: 'matric', 5: 'certificate', 6: 'diploma', 7: 'degree', 8: 'honours', 9: 'masters', 10: 'doctorate' };
 const NQF_LEVEL = Object.fromEntries(Object.entries(NQF_NAME).map(([n, name]) => [name, Number(n)]));
@@ -170,6 +190,15 @@ export async function register({ email, password }) {
   return r;
 }
 export const login = ({ email, password }) => signIn(email, password);
+
+// "Sign in with Google": the server says whether it's switched on (GOOGLE_CLIENT_ID in its .env).
+let providers;
+export function getProviders() { providers = providers || call('/auth/providers').catch(() => ({})); return providers; }
+export async function googleSignIn(credential) {
+  const r = await call('/auth/google', { method: 'POST', body: { credential } });
+  keep(r.access_token);
+  return r;
+}
 export const loginAsThandi = () => signIn(DEMO_USER.email, DEMO_USER.password);
 export const loginAsAdmin = () => signIn(DEMO_ADMIN.email, DEMO_ADMIN.password);
 export async function loginAsRecruiter() {
@@ -215,6 +244,7 @@ export async function getOpportunity(id) {
     applied: !!m.application,
     application: m.application,
     feedback_stats: m.feedback_stats,
+    trust: m.trust || [],
   };
 }
 export const reportOpportunity = (id, reason) => call(`/opportunities/${id}/reports`, { method: 'POST', body: { reason } });
@@ -356,6 +386,34 @@ export const inviteQualified = (id) => call(`/partner/listings/${id}/invite`, { 
 export const setApplicationStatus = (id, { status, feedback, interview }) =>
   call(`/partner/applications/${id}/status`, { method: 'POST', body: { status, feedback: feedback || null, interview: interview || null } });
 export { extractRules } from './engine.js'; // the live API runs the AI extractor; this is a local first pass
+
+// ---------- introduction video ----------
+export const getIntroVideoInfo = () => call('/me/intro-video/info');
+export async function putIntroVideo(blob) {
+  return (await raw('/me/intro-video', { method: 'PUT', body: blob, type: blob.type || 'video/webm' })).json();
+}
+export async function getIntroVideo() {
+  try { return await (await raw('/me/intro-video')).blob(); } catch (e) { if (e.status === 404) return null; throw e; }
+}
+export const deleteIntroVideo = () => call('/me/intro-video', { method: 'DELETE' });
+export async function getApplicantVideo(appId) {
+  return (await raw(`/partner/applications/${appId}/intro-video`)).blob();
+}
+
+// ---------- profile photo (encrypted on the server) ----------
+export const getPhotoInfo = () => call('/me/photo/info');
+export async function putPhoto(blob) { return (await raw('/me/photo', { method: 'PUT', body: blob, type: blob.type })).json(); }
+export async function getPhoto() {
+  try { return await (await raw('/me/photo')).blob(); } catch (e) { if (e.status === 404 || e.status === 403) return null; throw e; }
+}
+export const deletePhoto = () => call('/me/photo', { method: 'DELETE' });
+export async function getApplicantPhoto(appId) { return (await raw(`/partner/applications/${appId}/photo`)).blob(); }
+
+// ---------- organisation verification ----------
+export const updateOrganisation = (o) => call('/partner/organisation', { method: 'PUT', body: o });
+export const getOrganisations = () => call('/admin/organisations');
+export const verifyOrganisation = (id, o) => call(`/admin/organisations/${id}/verify`, { method: 'POST', body: o });
+export const unverifyOrganisation = (id) => call(`/admin/organisations/${id}/unverify`, { method: 'POST' });
 
 // ---------- reminders & privacy ----------
 export const getPrefs = () => call('/me/notification-preferences');

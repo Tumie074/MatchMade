@@ -74,3 +74,34 @@ def consented_youth(user: User = Depends(youth_user)) -> User:
     if user.consent_given_at is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Please give consent before we store your details.")
     return user
+
+
+# ---------- Sign in with Google: verify the ID token ourselves (RS256, Google's published keys) ----------
+GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
+GOOGLE_CERTS = "https://www.googleapis.com/oauth2/v3/certs"
+_google_keys = None
+
+
+def google_keys():
+    """Google's signing keys, fetched once and cached (PyJWKClient refreshes when Google rotates them)."""
+    global _google_keys
+    if _google_keys is None:
+        _google_keys = jwt.PyJWKClient(GOOGLE_CERTS, cache_keys=True, lifespan=3600)
+    return _google_keys
+
+
+def verify_google_token(token: str) -> dict:
+    client_id = get_settings().google_client_id
+    if not client_id:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Google sign-in isn't set up on this server.")
+    try:
+        key = google_keys().get_signing_key_from_jwt(token).key
+        claims = jwt.decode(token, key, algorithms=["RS256"], audience=client_id, issuer=GOOGLE_ISSUERS,
+                            options={"require": ["exp", "iat", "iss", "aud", "sub", "email"]}, leeway=30)
+    except jwt.PyJWKClientError:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Couldn't reach Google to check the sign-in. Try again.") from None
+    except jwt.InvalidTokenError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Google sign-in failed. Please try again.") from None
+    if claims.get("email_verified") is not True:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your Google email isn't verified yet.")
+    return claims
