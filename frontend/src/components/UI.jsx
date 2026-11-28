@@ -3,7 +3,7 @@ import { LogoMark } from './Geo.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useRoute } from '../router.jsx';
 import * as Ic from './Icons.jsx';
-import { DEMO } from '../api/index.js';
+import { DEMO, api } from '../api/index.js';
 
 export function StatusTag({ status }) {
   const map = { met: ['tag-yes', 'Met'], not_met: ['tag-no', 'Not met'], unknown: ['tag-check', 'Check needed'], yes: ['tag-yes', 'You qualify'], no: ['tag-no', 'Not eligible'], check_needed: ['tag-check', 'Check needed'] };
@@ -61,7 +61,18 @@ export function BottomNav() {
       {items.map(([to, label, Icon]) => (
         <Link key={to} to={to} aria-current={path === to || (to === '/settings' && path === '/documents') ? 'page' : undefined}><Icon />{label}</Link>
       ))}
+      <SignOutButton className="nav-signout" />
     </nav>
+  );
+}
+
+// Same action as the recruiter portal's Sign out: end the session and return to the landing page.
+export function SignOutButton({ className = 'btn btn-sm btn-ghost' }) {
+  const t = useT();
+  return (
+    <button type="button" className={className} onClick={async () => { await api.logout(); location.hash = '#/'; location.reload(); }}>
+      {className.includes('nav-signout') && <Ic.Logout />}{t('nav.signout')}
+    </button>
   );
 }
 

@@ -33,3 +33,4 @@ export const Route = (p) => <I {...p} d={<><circle cx="6" cy="19" r="2" /><circl
 export const Chat = (p) => <I {...p} d={<path d="M4 5h16v11H9l-5 4z" />} />;
 export const Left = Back;
 export const Right = (p) => <I {...p} d={<path d="m9 5 7 7-7 7" />} />;
+export const Logout = (p) => <I {...p} d={<><path d="M15 4h4v16h-4" /><path d="M10 8l-4 4 4 4M6 12h10" /></>} />;

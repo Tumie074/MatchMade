@@ -100,24 +100,22 @@ export default function Recruiter() {
             <article key={a.id} className="card" style={{ boxShadow: 'inset 0 0 0 1.5px var(--line)' }}>
               <div className="row">
                 <span className="avatar" style={{ width: 40, height: 40, fontSize: 14 }}>{a.applicant.name[0]}</span>
-                <div className="grow"><b>{a.applicant.name}</b><div className="tiny muted">{areaName(a.applicant.area)} · applied {fmtDate(a.applied_on)}</div></div>
-                <span className={`tag ${STATUS[a.status][0]}`}>{STATUS[a.status][1]}</span>
+                <div className="grow"><b>{a.applicant.name}</b><div className="tiny muted">{a.match.met}/{a.match.total} rules · {a.match.readiness}% docs ready</div></div>
+                <span className={`tag ${a.overdue && !a.feedback ? 'tag-no' : STATUS[a.status][0]}`}>{a.overdue && !a.feedback ? 'Overdue' : STATUS[a.status][1]}</span>
               </div>
-              <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
-                <span className="tag tag-yes"><Ic.Check size={13} />{a.match.met}/{a.match.total} rules met</span>
-                <span className="tag">{a.match.readiness}% documents ready</span>
-                {a.overdue && <span className="tag tag-no">Feedback overdue</span>}
-              </div>
-              {a.interview && <div className="small" style={{ marginTop: 8 }}>Interview {fmtDate(a.interview.date)} {a.interview.time} · {a.interview.mode && a.interview.mode !== 'in_person' ? <a href={a.interview.link} target="_blank" rel="noopener noreferrer">{a.interview.place}</a> : a.interview.place}</div>}
+              {a.interview && <div className="tiny muted" style={{ marginTop: 8 }}><Ic.Cal size={13} /> {fmtDate(a.interview.date)} {a.interview.time} · {a.interview.mode && a.interview.mode !== 'in_person' ? <a href={a.interview.link} target="_blank" rel="noopener noreferrer">{a.interview.place}</a> : a.interview.place}</div>}
               {a.feedback ? (
-                <div className="feedback" style={{ marginTop: 10 }}><div className="tiny muted">Feedback sent {fmtDate(a.feedback.given_on)}</div><p className="small" style={{ margin: '4px 0 0' }}>{a.feedback.message}</p></div>
+                <div className="tiny muted" style={{ marginTop: 10 }}>Feedback sent {fmtDate(a.feedback.given_on)}</div>
               ) : (
-                <div className="row wrap" style={{ gap: 6, marginTop: 12 }}>
-                  {a.status === 'submitted' && <button className="btn btn-sm btn-ghost" onClick={() => shortlist(a)}>Shortlist</button>}
-                  {a.status !== 'interview' && <button className="btn btn-sm btn-ghost" onClick={() => setSheet({ mode: 'interview', app: a })}><Ic.Cal size={16} />Interview</button>}
-                  <button className="btn btn-sm btn-primary" onClick={() => setSheet({ mode: 'successful', app: a })}>Offer</button>
-                  <button className="btn btn-sm btn-danger" onClick={() => setSheet({ mode: 'unsuccessful', app: a })}>Not successful</button>
-                </div>
+                <details className="respond" style={{ marginTop: 12 }}>
+                  <summary className="btn btn-sm btn-ghost">Respond ▾</summary>
+                  <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
+                    {a.status === 'submitted' && <button className="btn btn-sm btn-ghost" onClick={() => shortlist(a)}>Shortlist</button>}
+                    {a.status !== 'interview' && <button className="btn btn-sm btn-ghost" onClick={() => setSheet({ mode: 'interview', app: a })}><Ic.Cal size={16} />Interview</button>}
+                    <button className="btn btn-sm btn-primary" onClick={() => setSheet({ mode: 'successful', app: a })}>Offer</button>
+                    <button className="btn btn-sm btn-danger" onClick={() => setSheet({ mode: 'unsuccessful', app: a })}>Not successful</button>
+                  </div>
+                </details>
               )}
             </article>
           ))}

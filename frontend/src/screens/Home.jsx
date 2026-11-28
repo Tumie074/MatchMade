@@ -4,7 +4,7 @@ import { api } from '../api/index.js';
 import { useApp } from '../App.jsx';
 import { Link } from '../router.jsx';
 import { areaName, fieldName, provinceName, typeName, INTERESTS, LEVELS, levelName } from '../api/reference.js';
-import { closesText, daysUntil, DataMeter, ErrorBox, Loading, Ring, toast, useAsync } from '../components/UI.jsx';
+import { closesText, daysUntil, DataMeter, ErrorBox, Loading, Ring, SignOutButton, toast, useAsync } from '../components/UI.jsx';
 import { OrgLogo, GeoCorner } from '../components/Geo.jsx';
 import * as Ic from '../components/Icons.jsx';
 
@@ -49,6 +49,7 @@ export default function Home({ savedOnly }) {
           <div className="row small" style={{ gap: 4 }}><Ic.Pin size={16} /><b>{where}</b></div>
         </div>
         <Link to="/settings" className="icon-btn" aria-label="Reminders and settings"><Ic.Bell /></Link>
+        <SignOutButton />
       </header>
 
       {matches.loading && <Loading />}
@@ -144,34 +145,24 @@ export function MatchCard({ m, onChange }) {
     onChange?.();
   }
 
+  const note = m.near_miss && failed ? `1 rule away: ${failed.badge || failed.label}` : m.result === 'check_needed' && unknown ? `Check: ${unknown.badge || unknown.label}` : null;
   return (
-    <article className={hero ? 'card-hero' : 'card'}>
-      <Link to={`/opp/${o.id}`} className="match" aria-label={`${o.title} at ${o.org.name}`}>
+    <article className={`${hero ? 'card-hero' : 'card'} match-card`}>
+      <Link to={`/opp/${o.id}`} className="match" aria-label={`${o.title} at ${o.org.name}. Open the checklist`}>
         <div className="org">
           <OrgLogo name={o.org.name} onBrand={hero} />
-          <div className="grow">
-            <div className="small" style={{ fontWeight: 650 }}>{o.org.name}</div>
-            <div className={`tiny ${hero ? '' : 'muted'}`} style={hero ? { opacity: 0.8 } : {}}>{typeName(o.type)} · {levelName(o.level)} · {o.stipend}</div>
-          </div>
+          <div className="grow small" style={{ fontWeight: 600 }}>{o.org.name}</div>
           {m.result === 'yes' && <Ring pct={m.readiness_pct} light={hero} />}
         </div>
         <h2 className="match-title">{o.title}</h2>
-        <div className="row wrap" style={{ gap: 6 }}>
-          {o.source?.trusted && <span className={`tag ${hero ? '' : 'tag-verified'}`} style={hero ? { background: 'rgba(255,255,255,.18)', color: '#fff' } : {}}><Ic.Shield size={14} />Verified portal</span>}
-          <span className="tag" style={hero ? { background: '#fff', color: 'var(--brand-700)' } : {}}><Ic.Clock size={14} />{closesText(o.closes_on)}</span>
-          {m.changed_since_saved && <span className="tag changed">Changed</span>}
-          {m.applied && <span className="tag tag-dark"><Ic.Brief size={14} />Applied</span>}
-        </div>
-        {m.result === 'yes' && (
-          <div className="badges" aria-label="Rules you meet">
-            {m.rules_met.slice(0, 4).map((r) => <span key={r.id} className="tag tag-yes" style={hero ? { background: 'rgba(255,255,255,.92)' } : {}}><Ic.Check size={13} />{r.badge}</span>)}
-          </div>
-        )}
-        {m.near_miss && failed && <div className="miss"><b>One rule away:</b> {failed.label}{unknown ? ' · plus 1 to check' : ''}</div>}
-        {m.result === 'check_needed' && unknown && <div className="miss"><b>Check needed:</b> {unknown.label}</div>}
+        <div className={`small ${hero ? '' : 'muted'}`} style={hero ? { opacity: 0.85 } : {}}>{typeName(o.type)} · {closesText(o.closes_on)}</div>
+        {note && <div className="tag tag-check" style={{ marginTop: 10 }}>{note}</div>}
       </Link>
-      <div className="row" style={{ marginTop: 14 }}>
-        <Link to={`/opp/${o.id}`} className={`btn btn-sm grow ${hero ? '' : 'btn-primary'}`} style={hero ? { background: '#fff', color: 'var(--brand-700)' } : {}}>View checklist</Link>
+      <div className="row between" style={{ marginTop: 12 }}>
+        <div className="row" style={{ gap: 6 }}>
+          {m.applied && <span className="tag tag-dark"><Ic.Brief size={14} />Applied</span>}
+          {m.changed_since_saved && <span className="tag changed">Changed</span>}
+        </div>
         <button className="icon-btn" onClick={toggleSave} aria-pressed={m.saved} aria-label={m.saved ? 'Unlike and remove from calendar' : 'Like and add to my calendar'}>
           {m.saved ? <Ic.HeartFill style={{ color: 'var(--brand)' }} /> : <Ic.Heart />}
         </button>

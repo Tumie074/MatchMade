@@ -25,7 +25,7 @@ const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
 
 const D = {
   en: {
-    'nav.home': 'Home', 'nav.calendar': 'Calendar', 'nav.path': 'My path', 'nav.applied': 'Applied', 'nav.me': 'Me',
+    'nav.home': 'Home', 'nav.calendar': 'Calendar', 'nav.path': 'My path', 'nav.applied': 'Applied', 'nav.me': 'Me', 'nav.signout': 'Sign out',
     'lp.how': 'How it works', 'lp.features': 'Features', 'lp.faq': 'Questions', 'lp.login': 'Log in', 'lp.getMatched': 'Get matched',
     'hero.eyebrow': 'A fairer way to find opportunities',
     'hero.h1a': 'See every door', 'hero.h1b': "that's already open to you.",
@@ -76,7 +76,7 @@ const D = {
     'lang.label': 'Language',
   },
   zu: {
-    'nav.home': 'Ekhaya', 'nav.calendar': 'Ikhalenda', 'nav.path': 'Indlela yami', 'nav.applied': 'Izicelo', 'nav.me': 'Mina',
+    'nav.home': 'Ekhaya', 'nav.calendar': 'Ikhalenda', 'nav.path': 'Indlela yami', 'nav.applied': 'Izicelo', 'nav.me': 'Mina', 'nav.signout': 'Phuma',
     'lp.how': 'Kusebenza kanjani', 'lp.features': 'Izici', 'lp.faq': 'Imibuzo', 'lp.login': 'Ngena', 'lp.getMatched': 'Qala manje',
     'hero.eyebrow': 'Indlela elungile yokuthola amathuba',
     'hero.h1a': 'Bona yonke iminyango', 'hero.h1b': 'esevulekele wena kakade.',
@@ -127,7 +127,7 @@ const D = {
     'lang.label': 'Ulimi',
   },
   st: {
-    'nav.home': 'Hae', 'nav.calendar': 'Almanaka', 'nav.path': 'Tsela ya ka', 'nav.applied': 'Dikopo', 'nav.me': 'Nna',
+    'nav.home': 'Hae', 'nav.calendar': 'Almanaka', 'nav.path': 'Tsela ya ka', 'nav.applied': 'Dikopo', 'nav.me': 'Nna', 'nav.signout': 'Tswa',
     'lp.how': 'Kamoo e sebetsang', 'lp.features': 'Dikarolo', 'lp.faq': 'Dipotso', 'lp.login': 'Kena', 'lp.getMatched': 'Qala hona jwale',
     'hero.eyebrow': 'Tsela e lokileng ya ho fumana menyetla',
     'hero.h1a': 'Bona monyako o mong le o mong', 'hero.h1b': 'o seng o o buletswe.',
@@ -178,7 +178,7 @@ const D = {
     'lang.label': 'Puo',
   },
   af: {
-    'nav.home': 'Tuis', 'nav.calendar': 'Kalender', 'nav.path': 'My pad', 'nav.applied': 'Aansoeke', 'nav.me': 'Ek',
+    'nav.home': 'Tuis', 'nav.calendar': 'Kalender', 'nav.path': 'My pad', 'nav.applied': 'Aansoeke', 'nav.me': 'Ek', 'nav.signout': 'Meld af',
     'lp.how': 'Hoe dit werk', 'lp.features': 'Kenmerke', 'lp.faq': 'Vrae', 'lp.login': 'Meld aan', 'lp.getMatched': 'Kry jou passings',
     'hero.eyebrow': "'n Regverdiger manier om geleenthede te vind",
     'hero.h1a': 'Sien elke deur', 'hero.h1b': 'wat reeds vir jou oop is.',
