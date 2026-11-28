@@ -45,6 +45,11 @@ export default function Recruiter() {
           <button className="btn btn-sm btn-ghost" onClick={async () => { await api.logout(); refreshSession(); }}>Sign out</button>
         </div>
       </header>
+      {api.recruiterPreview?.() && (
+        <div className="card" role="note" style={{ background: 'var(--check-bg)', color: 'var(--check)', padding: '12px 16px' }}>
+          <b>Preview.</b> Partner accounts aren't on the live server yet, so this portal runs on demo data in your browser.
+        </div>
+      )}
 
       <div className="kv">
         <div><span className="tiny muted">Pre-screened applicants</span><b>{d.stats.applicants}</b></div>
@@ -104,7 +109,7 @@ export default function Recruiter() {
                 <span className="tag">{a.match.readiness}% documents ready</span>
                 {a.overdue && <span className="tag tag-no">Feedback overdue</span>}
               </div>
-              {a.interview && <div className="small" style={{ marginTop: 8 }}>Interview {fmtDate(a.interview.date)} {a.interview.time} · {a.interview.place}</div>}
+              {a.interview && <div className="small" style={{ marginTop: 8 }}>Interview {fmtDate(a.interview.date)} {a.interview.time} · {a.interview.mode && a.interview.mode !== 'in_person' ? <a href={a.interview.link} target="_blank" rel="noopener noreferrer">{a.interview.place}</a> : a.interview.place}</div>}
               {a.feedback ? (
                 <div className="feedback" style={{ marginTop: 10 }}><div className="tiny muted">Feedback sent {fmtDate(a.feedback.given_on)}</div><p className="small" style={{ margin: '4px 0 0' }}>{a.feedback.message}</p></div>
               ) : (
@@ -122,7 +127,7 @@ export default function Recruiter() {
 
       {posting && <PostSheet onClose={() => setPosting(false)} onDone={(id) => { setPosting(false); setSel(id); q.reload(); }} />}
       {bulk && <BulkSheet listing={listing} apps={pending} onClose={() => setBulk(false)} onDone={() => { setBulk(false); q.reload(); }} />}
-      {sheet?.mode === 'interview' && <InterviewSheet a={sheet.app} onClose={() => setSheet(null)} onDone={() => { setSheet(null); q.reload(); }} />}
+      {sheet?.mode === 'interview' && <InterviewSheet a={sheet.app} listing={listing} onClose={() => setSheet(null)} onDone={() => { setSheet(null); q.reload(); }} />}
       {(sheet?.mode === 'unsuccessful' || sheet?.mode === 'successful') && (
         <FeedbackSheet mode={sheet.mode} a={sheet.app} listing={listing} courses={d.courses} onClose={() => setSheet(null)} onDone={() => { setSheet(null); q.reload(); }} />
       )}
@@ -254,11 +259,36 @@ function BulkSheet({ listing, apps, onClose, onDone }) {
   );
 }
 
-function InterviewSheet({ a, onClose, onDone }) {
-  const [f, setF] = useState({ date: '', time: '10:00', place: 'Khanyisa Skills Institute, Braamfontein' });
+const MEETING = {
+  teams: { label: 'Microsoft Teams', short: 'Teams', host: /^https:\/\/teams\.(microsoft|live)\.com\//i, example: 'https://teams.microsoft.com/l/meetup-join/…' },
+  meet: { label: 'Google Meet', short: 'Google Meet', host: /^https:\/\/meet\.google\.com\//i, example: 'https://meet.google.com/abc-defg-hij' },
+  in_person: { label: 'In person', short: 'In person' },
+};
+
+function InterviewSheet({ a, listing, onClose, onDone }) {
+  const [f, setF] = useState({ date: '', time: '10:00', duration: 30, mode: 'teams', link: '', place: 'Khanyisa Skills Institute, Braamfontein', notes: '' });
   const [err, setErr] = useState(null);
+  const online = f.mode !== 'in_person';
+  const m = MEETING[f.mode];
+  const linkOk = !online || m.host.test(f.link.trim());
+  const ok = f.date && f.time && (online ? linkOk : f.place.trim().length > 3);
+  const title = `Interview: ${listing?.title || 'Match Made role'} (${a.applicant.name})`;
+
+  // Opens the recruiter's own Teams / Meet in a new tab to create the meeting; they paste the link back here.
+  function createMeeting() {
+    if (f.mode === 'teams') {
+      const start = f.date ? new Date(`${f.date}T${f.time}:00`) : null;
+      const q = new URLSearchParams({ subject: title });
+      if (start) { q.set('startTime', start.toISOString()); q.set('endTime', new Date(start.getTime() + f.duration * 60000).toISOString()); }
+      window.open(`https://teams.microsoft.com/l/meeting/new?${q}`, '_blank', 'noopener');
+    } else {
+      window.open('https://meet.google.com/new', '_blank', 'noopener');
+    }
+  }
   async function go() {
-    try { await api.setApplicationStatus(a.id, { status: 'interview', interview: f }); toast(`Invite sent. It's in ${a.applicant.name}'s calendar.`); onDone(); }
+    const interview = { date: f.date, time: f.time, duration: f.duration, mode: f.mode, notes: f.notes.trim(),
+      link: online ? f.link.trim() : '', place: online ? m.label : f.place.trim() };
+    try { await api.setApplicationStatus(a.id, { status: 'interview', interview }); toast(`Invite sent. It's in ${a.applicant.name}'s calendar.`); onDone(); }
     catch (e) { setErr(e); }
   }
   return (
@@ -268,11 +298,38 @@ function InterviewSheet({ a, onClose, onDone }) {
         <div className="row" style={{ gap: 10 }}>
           <label className="field grow"><span>Date</span><input className="input" type="date" min={new Date().toISOString().slice(0, 10)} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
           <label className="field" style={{ width: 120 }}><span>Time</span><input className="input" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} /></label>
+          <label className="field" style={{ width: 110 }}><span>Length</span>
+            <select className="input" value={f.duration} onChange={(e) => setF({ ...f, duration: Number(e.target.value) })}>{[15, 30, 45, 60, 90].map((n) => <option key={n} value={n}>{n} min</option>)}</select>
+          </label>
         </div>
-        <label className="field"><span>Where (or online link)</span><input className="input" value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></label>
+        <div className="field"><span>How</span>
+          <div className="row wrap" role="radiogroup" aria-label="Interview type" style={{ gap: 8 }}>
+            {Object.entries(MEETING).map(([k, v]) => (
+              <button key={k} type="button" role="radio" aria-checked={f.mode === k} className="chip" aria-pressed={f.mode === k} onClick={() => setF({ ...f, mode: k })}>
+                {k === 'in_person' ? <Ic.Pin size={16} /> : <Ic.Cal size={16} />} {v.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {online ? (
+          <>
+            <button type="button" className="btn btn-ghost" onClick={createMeeting}>
+              {f.mode === 'teams' ? 'Create the meeting in Teams' : 'Create a Google Meet link'} ↗
+            </button>
+            <label className="field"><span>Meeting link</span>
+              <input className="input" inputMode="url" placeholder={m.example} value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} />
+            </label>
+            {f.link && !linkOk && <p className="tiny" style={{ margin: 0, color: 'var(--no)' }}>That doesn't look like a {m.label} link. Copy it from the meeting you created.</p>}
+          </>
+        ) : (
+          <label className="field"><span>Address</span><input className="input" value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></label>
+        )}
+        <label className="field"><span>Note for the applicant (optional)</span>
+          <input className="input" placeholder={online ? 'e.g. Join 5 minutes early, camera on if you can' : 'e.g. Bring your certified ID; ask for Lerato at reception'} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        </label>
         <p className="tiny muted" style={{ margin: 0 }}>Added to the applicant's Match Made calendar with a reminder, so fewer no-shows.</p>
         {err && <ErrorBox error={err} />}
-        <button className="btn btn-primary btn-block" disabled={!f.date} onClick={go}>Send invite</button>
+        <button className="btn btn-primary btn-block" disabled={!ok} onClick={go}>Send invite</button>
       </div>
     </Sheet>
   );

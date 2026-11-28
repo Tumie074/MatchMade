@@ -66,3 +66,10 @@ def test_seed_reset_puts_the_demo_back(tmp_path: Path):
     assert "Database wiped." in out.stdout
     assert con.execute("SELECT certificates FROM profiles").fetchone()[0] == "[]"
     con.close()
+
+
+def test_demo_admin_can_open_review_queue(client):
+    r = client.post("/auth/login", json={"email": "admin@demo.matchmade.local", "password": "admin-demo-2026"})
+    assert r.status_code == 200
+    q = client.get("/admin/review-queue", headers={"Authorization": f"Bearer {r.json()['access_token']}"})
+    assert q.status_code == 200

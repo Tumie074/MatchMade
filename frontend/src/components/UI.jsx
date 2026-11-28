@@ -1,3 +1,4 @@
+import { useT } from '../i18n.jsx';
 import { LogoMark } from './Geo.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useRoute } from '../router.jsx';
@@ -46,12 +47,13 @@ export function TopBack({ title, right }) {
 
 export function BottomNav() {
   const { path } = useRoute();
+  const t = useT();
   const items = [
-    ['/home', 'Home', Ic.Home],
-    ['/calendar', 'Calendar', Ic.Cal],
-    ['/path', 'My path', Ic.Route],
-    ['/applied', 'Applied', Ic.Brief],
-    ['/settings', 'Me', Ic.User],
+    ['/home', t('nav.home'), Ic.Home],
+    ['/calendar', t('nav.calendar'), Ic.Cal],
+    ['/path', t('nav.path'), Ic.Route],
+    ['/applied', t('nav.applied'), Ic.Brief],
+    ['/settings', t('nav.me'), Ic.User],
   ];
   return (
     <nav className="nav" aria-label="Main">

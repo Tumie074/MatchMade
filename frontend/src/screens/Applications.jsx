@@ -40,7 +40,20 @@ export default function Applications() {
             </ol>
 
             {a.interview && (
-              <div className="card-soft small"><b>Interview:</b> {fmtDate(a.interview.date)}{a.interview.time ? ` at ${a.interview.time}` : ''} · {a.interview.place} <div className="tiny muted">Already in your calendar.</div></div>
+              <div className="card-soft small stack" style={{ gap: 8 }}>
+                <div><b>Interview:</b> {fmtDate(a.interview.date)}{a.interview.time ? ` at ${a.interview.time}` : ''}{a.interview.duration ? ` · ${a.interview.duration} min` : ''}</div>
+                {a.interview.mode === 'teams' || a.interview.mode === 'meet' ? (
+                  <a className="btn btn-sm btn-primary" style={{ alignSelf: 'flex-start' }} href={a.interview.link} target="_blank" rel="noopener noreferrer">
+                    Join on {a.interview.mode === 'teams' ? 'Microsoft Teams' : 'Google Meet'} ↗
+                  </a>
+                ) : (
+                  <div className="row" style={{ gap: 6, alignItems: 'start' }}><Ic.Pin size={16} />
+                    <span>In person: {a.interview.place} · <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.interview.place)}`} target="_blank" rel="noopener noreferrer">Directions ↗</a></span>
+                  </div>
+                )}
+                {a.interview.notes && <div className="tiny">{a.interview.notes}</div>}
+                <div className="tiny muted">Already in your calendar.</div>
+              </div>
             )}
 
             {a.feedback ? (

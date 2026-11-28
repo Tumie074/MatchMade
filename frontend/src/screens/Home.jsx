@@ -1,3 +1,4 @@
+import { useT } from '../i18n.jsx';
 import { useMemo, useState } from 'react';
 import { api } from '../api/index.js';
 import { useApp } from '../App.jsx';
@@ -14,6 +15,7 @@ const TABS = [
 ];
 
 export default function Home({ savedOnly }) {
+  const t = useT();
   const { profile } = useApp();
   const matches = useAsync(() => api.getMatches(), []);
   const unlock = useAsync(() => (savedOnly ? Promise.resolve([]) : api.getUnlock()), [savedOnly]);
@@ -43,7 +45,7 @@ export default function Home({ savedOnly }) {
       <header className="topbar" style={{ marginBottom: 0 }}>
         <span className="avatar" aria-hidden="true">{initials}</span>
         <div className="grow">
-          <div className="small muted">{savedOnly ? 'Your saved list' : `Hello${profile.name ? ', ' + profile.name : ''}`}</div>
+          <div className="small muted">{savedOnly ? t('home.saved') : `${t('home.hello')}${profile.name ? ', ' + profile.name : ''}`}</div>
           <div className="row small" style={{ gap: 4 }}><Ic.Pin size={16} /><b>{where}</b></div>
         </div>
         <Link to="/settings" className="icon-btn" aria-label="Reminders and settings"><Ic.Bell /></Link>
@@ -60,11 +62,11 @@ export default function Home({ savedOnly }) {
             {[profile.qualification_title || fieldName(profile.field_of_study_code), profile.average_pct != null && profile.average_pct !== '' ? `${profile.average_pct}% avg` : null, provinceName(profile.province_code)].filter(Boolean).join(' · ')}
           </div>
           <h1 style={{ fontSize: 28, fontWeight: 800, margin: '10px 0 6px', letterSpacing: '-.02em' }}>
-            You qualify for {groups.yes.length} {groups.yes.length === 1 ? 'opportunity' : 'opportunities'}
+            {groups.yes.length === 1 ? t('home.qualify1') : t('home.qualifyN', { n: groups.yes.length })}
           </h1>
           <div className="row wrap" style={{ gap: 8 }}>
             {urgent.length > 0 && <span className="tag" style={{ background: '#fff', color: 'var(--brand-700)' }}><Ic.Clock size={14} />{urgent.length} {closesText(urgent[0].opportunity.closes_on).replace(/^C/, 'c')}</span>}
-            {groups.near.length > 0 && <span className="tag" style={{ background: 'rgba(255,255,255,.18)', color: '#fff' }}>{groups.near.length} one rule away</span>}
+            {groups.near.length > 0 && <span className="tag" style={{ background: 'rgba(255,255,255,.18)', color: '#fff' }}>{t('home.oneAway', { n: groups.near.length })}</span>}
           </div>
         </section>
       )}

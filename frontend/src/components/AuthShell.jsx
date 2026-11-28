@@ -1,13 +1,8 @@
 import { Link } from '../router.jsx';
 import { LogoMark } from './Geo.jsx';
+import { useT, LanguagePicker } from '../i18n.jsx';
 
-const COPY = {
-  '/signup': ['Step 1 of 3', 'Your doors start here.', 'One profile, checked against every advert. Free, and it takes about 3 minutes.'],
-  '/login': ['Welcome back', 'Your matches are waiting.', 'Pick up where you left off: new matches, closing dates and reminders.'],
-  '/consent': ['Step 2 of 3', 'Your data stays yours.', 'We follow POPIA. No ID numbers, no sharing without your yes, delete any time.'],
-  '/profile-edit': ['Your profile', 'Keep it current, keep it honest.', 'Change anything here and your matches update straight away.'],
-  '/profile': ['Step 3 of 3', 'Tell us once. We check the rest.', 'Every field is used only to check the rules in adverts. Nothing else.'],
-};
+const KEYS = { '/signup': 'auth.signup', '/login': 'auth.login', '/consent': 'auth.consent', '/profile': 'auth.profile', '/profile-edit': 'auth.edit' };
 
 const CARDS = [
   { a: -8, top: '4%', left: '12%', i: 'LB', c: '#0e1f44', org: 'Lumo Bank (fictional)', t: 'IT Graduate Programme', tag: '89% ready' },
@@ -16,13 +11,14 @@ const CARDS = [
 ];
 
 export default function AuthShell({ path, children }) {
-  const [step, title, text] = COPY[path] || COPY['/signup'];
+  const t = useT();
+  const [step, title, text] = t(KEYS[path] || 'auth.signup');
   return (
     <div className="auth-shell">
-      <aside className="auth-side" aria-hidden="true">
+      <aside className="auth-side">
         <div className="cloud" style={{ width: 420, height: 180, left: '-20%', top: '30%' }} />
         <div className="cloud" style={{ width: 380, height: 160, right: '-25%', top: '70%', animationDirection: 'reverse' }} />
-        <Link to="/" className="lp-brand" style={{ position: 'relative' }}><LogoMark size={28} />Match Made</Link>
+        <div className="row between" style={{ position: 'relative' }}><Link to="/" className="lp-brand"><LogoMark size={28} />Match Made</Link><LanguagePicker /></div>
         <div style={{ position: 'relative' }}>
           <span className="eyebrow">{step}</span>
           <h2 className="auth-title">{title}</h2>
@@ -37,7 +33,7 @@ export default function AuthShell({ path, children }) {
             </div>
           ))}
         </div>
-        <small style={{ position: 'relative', color: 'var(--muted)' }}>Match Made never applies on your behalf and never charges young people.</small>
+        <small style={{ position: 'relative', color: 'var(--muted)' }}>{t('auth.small')}</small>
       </aside>
       <div className="auth-main">{children}</div>
     </div>

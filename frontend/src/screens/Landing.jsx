@@ -4,6 +4,7 @@ import { useApp } from '../App.jsx';
 import { Link } from '../router.jsx';
 import { LogoMark } from '../components/Geo.jsx';
 import { ErrorBox } from '../components/UI.jsx';
+import { useT, LanguagePicker } from '../i18n.jsx';
 
 const ARC = [
   { a: -30, d: 0.15, org: 'Ubuntu Data Academy', c: '#2f7d32', i: 'UD', title: 'Data Analytics Learnership', tag: 'You qualify' },
@@ -13,15 +14,7 @@ const ARC = [
   { a: 30, d: 0.75, org: 'Gauteng Skills Fund', c: '#5b6b82', i: 'GS', title: 'ICT Bursary 2027', tag: 'You qualify' },
 ];
 
-const APPROACH = "Finding work shouldn't feel like knocking on closed doors. We read the rules for you, show exactly what's missing, and keep the scammers out.";
 
-const FAQ = [
-  ['Who is Match Made for?', 'Young South Africans looking for jobs, learnerships, bursaries, internships, hackathons and funding. It is built to work on a cheap phone with little data.'],
-  ['How do you decide what I qualify for?', 'Every advert is turned into clear rules: field of study, NQF level, average, age, location, experience. We check your profile against each rule and show you a yes, a no, or "check this", with the reason.'],
-  ['Does it cost anything?', 'No. Match Made is free for young people. Any advert that asks you to pay a fee to apply is flagged and blocked before it reaches you.'],
-  ['What happens to my personal information?', 'We follow POPIA. We never store your ID number, we only share with partners if you say yes, and you can delete your account at any time.'],
-  ['Does Match Made apply for me?', 'No. We show you what is open, what is missing and when it closes. You apply on the official site, so you stay in control.'],
-];
 
 function useIntro() {
   const seen = (() => { try { return sessionStorage.getItem('mm-intro') === '1'; } catch { return false; } })();
@@ -68,6 +61,8 @@ function useScrollFx(root) {
 
 export default function Landing() {
   const { refreshSession } = useApp();
+  const t = useT();
+  const FAQ = t('faq.items');
   const [err, setErr] = useState(null);
   const root = useRef(null);
   const intro = useIntro();
@@ -95,12 +90,13 @@ export default function Landing() {
         <div className="lp-wrap">
           <a className="lp-brand" href="#/"><LogoMark size={28} />Match Made</a>
           <nav className="lp-links" aria-label="Sections">
-            <a href="#how" onClick={(e) => { e.preventDefault(); document.getElementById('how')?.scrollIntoView({ behavior: 'smooth' }); }}>How it works</a>
-            <a href="#features" onClick={(e) => { e.preventDefault(); document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' }); }}>Features</a>
-            <a href="#faq" onClick={(e) => { e.preventDefault(); document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth' }); }}>Questions</a>
-            <Link to="/login">Log in</Link>
+            <a href="#how" onClick={(e) => { e.preventDefault(); document.getElementById('how')?.scrollIntoView({ behavior: 'smooth' }); }}>{t('lp.how')}</a>
+            <a href="#features" onClick={(e) => { e.preventDefault(); document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' }); }}>{t('lp.features')}</a>
+            <a href="#faq" onClick={(e) => { e.preventDefault(); document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth' }); }}>{t('lp.faq')}</a>
+            <Link to="/login">{t('lp.login')}</Link>
           </nav>
-          <Link to="/signup" className="pill pill-dark">Get matched</Link>
+          <LanguagePicker />
+          <Link to="/signup" className="pill pill-dark">{t('lp.getMatched')}</Link>
         </div>
       </header>
 
@@ -109,12 +105,12 @@ export default function Landing() {
         <div className="cloud" style={{ width: 460, height: 200, right: '-6%', top: '30%', animationDuration: '55s', animationDirection: 'reverse' }} />
         <div className="cloud" style={{ width: 380, height: 160, left: '30%', top: '6%', opacity: .6, animationDuration: '70s' }} />
         <div className="lp-wrap" style={{ position: 'relative' }}>
-          <span className="eyebrow reveal in">A fairer way to find opportunities</span>
-          <h1 className="reveal in">See every door <span className="soft">that's already open to you.</span></h1>
-          <p className="lead">Enter your details once. Match Made checks every job, learnership and bursary against your profile, tells you why, and never lets a scammer near you.</p>
+          <span className="eyebrow reveal in">{t('hero.eyebrow')}</span>
+          <h1 className="reveal in">{t('hero.h1a')} <span className="soft">{t('hero.h1b')}</span></h1>
+          <p className="lead">{t('hero.lead')}</p>
           <div className="hero-ctas">
-            <Link to="/signup" className="pill pill-dark">Get matched, it's free</Link>
-            <button className="pill pill-light" onClick={() => demo(api.loginAsThandi)}>See Thandi's matches</button>
+            <Link to="/signup" className="pill pill-dark">{t('hero.cta1')}</Link>
+            <button className="pill pill-light" onClick={() => demo(api.loginAsThandi)}>{t('hero.cta2')}</button>
           </div>
           <div className="arc" aria-hidden="true">
             {ARC.map((c) => (
@@ -132,8 +128,8 @@ export default function Landing() {
 
       <section className="approach">
         <div className="lp-wrap">
-          <span className="eyebrow">Our approach</span>
-          <p className="words">{APPROACH.split(' ').map((w, i) => <span key={i}>{w} </span>)}</p>
+          <span className="eyebrow">{t('approach.eyebrow')}</span>
+          <p className="words" key={t('approach.text')}>{t('approach.text').split(' ').map((w, i) => <span key={i}>{w} </span>)}</p>
         </div>
       </section>
 
@@ -156,15 +152,15 @@ export default function Landing() {
             </div>
           </div>
           <div className="reveal d1">
-            <span className="eyebrow">How it works</span>
-            <h2 className="h-xl" style={{ marginTop: 16 }}>One profile. Every rule, checked for you.</h2>
-            <p className="muted" style={{ fontSize: 16.5, lineHeight: 1.6, marginTop: 16 }}>Adverts hide their rules in long PDFs. We pull them out, check them against your profile, and show you the reason for every yes and every no.</p>
+            <span className="eyebrow">{t('lp.how')}</span>
+            <h2 className="h-xl" style={{ marginTop: 16 }}>{t('how.h')}</h2>
+            <p className="muted" style={{ fontSize: 16.5, lineHeight: 1.6, marginTop: 16 }}>{t('how.p')}</p>
             <ul className="ticks">
-              <li>Fill in your profile once, in about 3 minutes</li>
-              <li>See what you qualify for, and why</li>
-              <li>Find the one short course that opens the most doors</li>
+              <li>{t('how.t1')}</li>
+              <li>{t('how.t2')}</li>
+              <li>{t('how.t3')}</li>
             </ul>
-            <div style={{ marginTop: 28 }}><Link to="/signup" className="pill pill-dark">Build my profile</Link></div>
+            <div style={{ marginTop: 28 }}><Link to="/signup" className="pill pill-dark">{t('how.btn')}</Link></div>
           </div>
         </div>
       </section>
@@ -172,9 +168,9 @@ export default function Landing() {
       <section className="sec" id="features" style={{ background: 'linear-gradient(#fff, #f6f9fc)' }}>
         <div className="lp-wrap">
           <div className="sec-head reveal">
-            <span className="eyebrow">What you get</span>
-            <h2>Small steps. Real doors.</h2>
-            <p>No guessing, no wasted data on adverts you can't apply for. Just the opportunities that fit you, and a clear next step for the ones that almost do.</p>
+            <span className="eyebrow">{t('feat.eyebrow')}</span>
+            <h2>{t('feat.h')}</h2>
+            <p>{t('feat.p')}</p>
           </div>
           <div className="three">
             <article className="feat reveal">
@@ -188,8 +184,8 @@ export default function Landing() {
                   <div className="bar"><i style={{ '--w': '64%' }} /></div>
                 </div>
               </div>
-              <h3>Honest matching</h3>
-              <p>Yes, no or "check this" for every rule, never a vague score.</p>
+              <h3>{t('f1.h')}</h3>
+              <p>{t('f1.p')}</p>
             </article>
             <article className="feat reveal d1">
               <div className="shot g2">
@@ -201,8 +197,8 @@ export default function Landing() {
                   <div className="bar"><i style={{ '--w': '40%' }} /></div>
                 </div>
               </div>
-              <h3>The next best step</h3>
-              <p>We rank short courses by how many doors they open, then by cost.</p>
+              <h3>{t('f2.h')}</h3>
+              <p>{t('f2.p')}</p>
             </article>
             <article className="feat reveal d2">
               <div className="shot g3">
@@ -213,8 +209,8 @@ export default function Landing() {
                   <div className="why-line"><span>68%</span><i>≥</i><span>60%</span><i>✓</i></div>
                 </div>
               </div>
-              <h3>Reasons you can see</h3>
-              <p>Every decision shows its working, so you can trust it or fix it.</p>
+              <h3>{t('f3.h')}</h3>
+              <p>{t('f3.p')}</p>
             </article>
           </div>
         </div>
@@ -223,13 +219,13 @@ export default function Landing() {
       <section className="sec">
         <div className="lp-wrap">
           <div className="row between reveal" style={{ alignItems: 'end', marginBottom: 36, gap: 20, flexWrap: 'wrap' }}>
-            <h2 className="h-xl" style={{ maxWidth: '16ch' }}>Safer searching starts with the whole picture.</h2>
-            <Link to="/signup" className="pill pill-dark">Start now</Link>
+            <h2 className="h-xl" style={{ maxWidth: '16ch' }}>{t('bento.h')}</h2>
+            <Link to="/signup" className="pill pill-dark">{t('bento.btn')}</Link>
           </div>
           <div className="bento">
             <div className="tall reveal">
-              <h3>Scam shield</h3>
-              <p>Adverts that ask for money are caught before they reach you.</p>
+              <h3>{t('scam.h')}</h3>
+              <p>{t('scam.p')}</p>
               <div className="scam">
                 <div className="row between"><b style={{ fontSize: 13 }}>"Pay R350 to secure your spot"</b><span className="x">Blocked</span></div>
                 <div style={{ color: 'var(--muted)', marginTop: 6 }}>Asks for an application fee · unverified source</div>
@@ -240,13 +236,13 @@ export default function Landing() {
               </div>
             </div>
             <div className="reveal d1">
-              <h3>Deadlines</h3>
-              <p>Reminders 7, 3 and 1 day before closing.</p>
+              <h3>{t('dead.h')}</h3>
+              <p>{t('dead.p')}</p>
               <div className="days">{[...Array(14)].map((_, i) => <b key={i} className={i === 4 ? 'warn' : i === 9 ? 'on' : ''}>{i + 14}</b>)}</div>
             </div>
             <div className="reveal d2">
-              <h3>Documents</h3>
-              <p>We tell you when a certified copy is too old.</p>
+              <h3>{t('docs.h')}</h3>
+              <p>{t('docs.p')}</p>
               <div className="mini" style={{ marginTop: 16, boxShadow: 'none' }}>
                 <small>Certified ID copy</small>
                 <div style={{ fontSize: 13, color: 'var(--check)', marginTop: 4 }}>Re-certify within 90 days</div>
@@ -254,7 +250,7 @@ export default function Landing() {
             </div>
             <div className="wide2 reveal d1">
               <div className="row between" style={{ alignItems: 'start', gap: 18, flexWrap: 'wrap' }}>
-                <div><h3>Your path to a goal</h3><p>Pick a goal like cloud engineer. See which doors open with each step.</p></div>
+                <div><h3>{t('path.h')}</h3><p>{t('path.p')}</p></div>
                 <span className="eyebrow">Cloud engineer</span>
               </div>
               <div className="spark">{[22, 30, 38, 46, 58, 66, 74, 86].map((h, i) => <i key={i} style={{ '--h': `${h}%`, transitionDelay: `${i * 0.08}s` }} />)}</div>
@@ -266,8 +262,8 @@ export default function Landing() {
       <section className="sec" id="faq">
         <div className="lp-wrap">
           <div className="sec-head reveal">
-            <span className="eyebrow">Good to know</span>
-            <h2>Questions before you begin?</h2>
+            <span className="eyebrow">{t('faq.eyebrow')}</span>
+            <h2>{t('faq.h')}</h2>
           </div>
           <div className="faq reveal">
             {FAQ.map(([q, a], i) => <details key={q} open={i === 1}><summary>{q}</summary><p>{a}</p></details>)}
@@ -279,21 +275,21 @@ export default function Landing() {
         <div className="cloud" style={{ width: 520, height: 200, left: '-10%', bottom: '10%' }} />
         <div className="cloud" style={{ width: 460, height: 180, right: '-8%', bottom: '20%', animationDirection: 'reverse' }} />
         <div className="lp-wrap" style={{ position: 'relative' }}>
-          <span className="eyebrow">Your next step starts here</span>
-          <h2 className="h-xl reveal" style={{ marginTop: 16 }}>You don't have to apply<br />for everything today.</h2>
-          <p className="muted" style={{ fontSize: 16.5, marginTop: 16 }}>Just the ones that are open to you.</p>
-          <div style={{ marginTop: 26 }}><Link to="/signup" className="pill pill-dark">Get matched, it's free</Link></div>
-          <p className="small muted" style={{ marginTop: 14 }}>Already have an account? <Link to="/login">Log in</Link></p>
+          <span className="eyebrow">{t('cta.eyebrow')}</span>
+          <h2 className="h-xl reveal" style={{ marginTop: 16 }}>{t('cta.h1')}<br />{t('cta.h2')}</h2>
+          <p className="muted" style={{ fontSize: 16.5, marginTop: 16 }}>{t('cta.p')}</p>
+          <div style={{ marginTop: 26 }}><Link to="/signup" className="pill pill-dark">{t('hero.cta1')}</Link></div>
+          <p className="small muted" style={{ marginTop: 14 }}>{t('cta.have')} <Link to="/login">{t('lp.login')}</Link></p>
 
           <div className="demo-card">
-            <span className="eyebrow" style={{ justifyContent: 'center' }}>Hackathon demo{DEMO ? '' : ' · live'}</span>
+            <span className="eyebrow" style={{ justifyContent: 'center' }}>{t('demo.title')}{DEMO ? '' : ' · live'}</span>
             <div className="row2">
-              <button className="pill pill-dark" onClick={() => demo(api.loginAsThandi)}>Continue as Thandi</button>
-              {DEMO && <button className="pill pill-white" onClick={() => demo(api.loginAsRecruiter)}>Recruiter portal</button>}
-              {DEMO && <button className="pill pill-white" onClick={() => demo(api.loginAsAdmin)}>Admin review queue</button>}
+              <button className="pill pill-dark" onClick={() => demo(api.loginAsThandi)}>{t('demo.thandi')}</button>
+              <button className="pill pill-white" onClick={() => demo(api.loginAsRecruiter)}>{t('demo.recruiter')}</button>
+              <button className="pill pill-white" onClick={() => demo(api.loginAsAdmin)}>{t('demo.admin')}</button>
             </div>
-            {DEMO && <button className="tiny muted" style={{ background: 'none', border: 0, textDecoration: 'underline' }} onClick={async () => { await api.resetDemo(); location.reload(); }}>Reset demo data</button>}
-            <p className="tiny muted" style={{ margin: 0 }}>{DEMO ? 'Demo mode: fictional organisations modelled on real South African adverts.' : 'Connected to the Match Made API: real matching, real database.'}</p>
+            {DEMO && <button className="tiny muted" style={{ background: 'none', border: 0, textDecoration: 'underline' }} onClick={async () => { await api.resetDemo(); location.reload(); }}>{t('demo.reset')}</button>}
+            <p className="tiny muted" style={{ margin: 0 }}>{DEMO ? t('demo.noteDemo') : t('demo.noteLive')}</p>
             {err && <ErrorBox error={err} />}
           </div>
         </div>
@@ -302,13 +298,13 @@ export default function Landing() {
       <footer className="foot">
         <div className="lp-wrap">
           <div className="foot-cols">
-            <div><h5>Explore</h5><a href="#/signup">Get matched</a><a href="#/login">Log in</a></div>
-            <div><h5>For partners</h5><span>Post an opportunity</span><span>Verify adverts</span></div>
-            <div><h5>Your data</h5><span>POPIA compliant</span><span>No ID numbers stored</span></div>
-            <div><h5>Built at</h5><span>NEMISA Hackathon 2026</span><span>Challenge Area 02</span></div>
+            <div><h5>{t('ft.explore')}</h5><a href="#/signup">{t('lp.getMatched')}</a><a href="#/login">{t('lp.login')}</a></div>
+            <div><h5>{t('ft.partners')}</h5><span>{t('ft.post')}</span><span>{t('ft.verify')}</span></div>
+            <div><h5>{t('ft.data')}</h5><span>{t('ft.popia')}</span><span>{t('ft.noid')}</span></div>
+            <div><h5>{t('ft.built')}</h5><span>NEMISA Hackathon 2026</span><span>Challenge Area 02</span></div>
           </div>
           <div className="giant" aria-hidden="true">Match Made</div>
-          <small>Match Made never applies on your behalf and never charges young people.</small>
+          <small>{t('ft.small')}</small>
         </div>
       </footer>
     </div>

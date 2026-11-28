@@ -9,10 +9,12 @@
 //   tracking and the recruiter portal are demo-mode only for now.
 
 import { AREAS, FIELDS, PROVINCES, areaName, fieldName, provinceName } from './reference.js';
+import * as mock from './mock.js';
 
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'mm-token';
 const DEMO_USER = { email: 'thandi@demo.matchmade.local', password: 'thandi-demo-2026' };
+const DEMO_ADMIN = { email: 'admin@demo.matchmade.local', password: 'admin-demo-2026' };
 
 let accessToken = read();
 function read() { try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; } }
@@ -165,11 +167,22 @@ export async function register({ email, password }) {
 }
 export const login = ({ email, password }) => signIn(email, password);
 export const loginAsThandi = () => signIn(DEMO_USER.email, DEMO_USER.password);
-export const loginAsAdmin = () => { throw new Error('Log in with the admin email and password from the server’s .env file.'); };
-export const loginAsRecruiter = () => { throw new Error('The recruiter portal runs in demo mode for now.'); };
+export const loginAsAdmin = async () => { await leaveRecruiterPreview(); return signIn(DEMO_ADMIN.email, DEMO_ADMIN.password); };
+// The backend has no recruiter (partner) API yet, so in live mode the recruiter portal is a preview that
+// runs on the browser demo data. The Recruiter screen shows a "Preview" banner when this is on.
+const PREVIEW_KEY = 'mm-recruiter-preview';
+const inPreview = () => { try { return sessionStorage.getItem(PREVIEW_KEY) === '1'; } catch { return false; } };
+async function leaveRecruiterPreview() { if (inPreview()) { try { sessionStorage.removeItem(PREVIEW_KEY); } catch { /* ignore */ } await mock.logout(); } }
+export const recruiterPreview = inPreview;
+export async function loginAsRecruiter() {
+  keep(null);
+  try { sessionStorage.setItem(PREVIEW_KEY, '1'); } catch { /* ignore */ }
+  return mock.loginAsRecruiter();
+}
 export const resetDemo = () => { throw new Error('On the server, run: python -m app.seed --reset --yes'); };
-export async function logout() { await call('/auth/logout', { method: 'POST' }).catch(() => {}); keep(null); }
+export async function logout() { if (inPreview()) { await leaveRecruiterPreview(); return; } await call('/auth/logout', { method: 'POST' }).catch(() => {}); keep(null); }
 export async function session() {
+  if (inPreview()) return mock.session();
   if (!accessToken) return null;
   try {
     const u = await call('/me');
@@ -280,11 +293,11 @@ export const unlike = async () => {};
 export const getApplications = async () => [];
 export const markApplied = async () => { throw new Error('Application tracking arrives with partner accounts. For now, apply on the official portal.'); };
 export { extractRules } from './engine.js'; // the live API runs the AI extractor; this is a local first pass
-export const previewListing = async () => { throw new Error('The recruiter portal runs in demo mode for now.'); };
-export const inviteQualified = async () => { throw new Error('The recruiter portal runs in demo mode for now.'); };
-export const getRecruiterOverview = async () => { throw new Error('The recruiter portal runs in demo mode for now.'); };
-export const setApplicationStatus = getRecruiterOverview;
-export const postListing = getRecruiterOverview;
+export const previewListing = (...a) => mock.previewListing(...a);
+export const inviteQualified = (...a) => mock.inviteQualified(...a);
+export const getRecruiterOverview = (...a) => mock.getRecruiterOverview(...a);
+export const postListing = (...a) => mock.postListing(...a);
+export const setApplicationStatus = (...a) => mock.setApplicationStatus(...a);
 
 // ---------- reminders & privacy ----------
 export const getPrefs = () => call('/me/notification-preferences');

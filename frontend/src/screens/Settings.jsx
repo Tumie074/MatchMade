@@ -1,3 +1,4 @@
+import { useT, LanguagePicker } from '../i18n.jsx';
 import { useState } from 'react';
 import { api } from '../api/index.js';
 import { useApp } from '../App.jsx';
@@ -9,6 +10,7 @@ import * as Ic from '../components/Icons.jsx';
 const CHANNELS = { push: 'Phone notifications', email: 'Email', ics: 'Calendar file (.ics)' };
 
 export default function Settings() {
+  const t = useT();
   const { profile, user, refreshSession } = useApp();
   const prefs = useAsync(() => api.getPrefs(), []);
   const [confirm, setConfirm] = useState(false);
@@ -39,7 +41,7 @@ export default function Settings() {
       <h1 className="display" style={{ fontSize: 30 }}>Me &amp; <em>privacy</em></h1>
 
       <section className="card stack" aria-labelledby="p-h">
-        <div className="row between"><h2 id="p-h" className="h3">My profile</h2><Link to="/profile" className="btn btn-sm btn-ghost">Edit</Link></div>
+        <div className="row between"><h2 id="p-h" className="h3">{t('set.profile')}</h2><Link to="/profile" className="btn btn-sm btn-ghost">{t('set.edit')}</Link></div>
         <dl className="small" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px', margin: 0 }}>
           <dt className="muted">Qualification</dt><dd style={{ margin: 0 }}>{profile.qualification_title || qualName(profile.nqf_level)} (NQF {profile.nqf_level})</dd>
           <dt className="muted">Field</dt><dd style={{ margin: 0 }}>{fieldName(profile.field_of_study_code)}</dd>
@@ -59,8 +61,13 @@ export default function Settings() {
         <Ic.Right />
       </Link>
 
+      <section className="card stack" aria-labelledby="l-h">
+        <div className="row between"><h2 id="l-h" className="h3">{t('set.language')}</h2><LanguagePicker /></div>
+        <p className="small muted" style={{ margin: 0 }}>{t('set.languageNote')}</p>
+      </section>
+
       <section className="card stack" aria-labelledby="r-h">
-        <h2 id="r-h" className="h3 row"><Ic.Bell size={20} />Closing-date reminders</h2>
+        <h2 id="r-h" className="h3 row"><Ic.Bell size={20} />{t('set.reminders')}</h2>
         {prefs.loading && !prefs.data ? <Loading /> : prefs.data.map((p, i) => (
           <div key={p.channel} className="stack" style={{ borderTop: i ? '1px solid var(--line)' : 0, paddingTop: i ? 12 : 0 }}>
             <label className="row between">
@@ -77,7 +84,7 @@ export default function Settings() {
       </section>
 
       <section className="card stack" aria-labelledby="pr-h">
-        <h2 id="pr-h" className="h3 row"><Ic.Shield size={20} />Your data (POPIA)</h2>
+        <h2 id="pr-h" className="h3 row"><Ic.Shield size={20} />{t('set.data')}</h2>
         <p className="small muted" style={{ margin: 0 }}>Signed in as {user.email}. We never store your ID number.</p>
         <button className="btn btn-ghost btn-block" onClick={exportIt}>Download my data</button>
         <button className="btn btn-danger btn-block" onClick={() => setConfirm(true)}><Ic.Trash size={18} />Delete my account and documents</button>

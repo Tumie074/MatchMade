@@ -88,6 +88,9 @@ def advert_from(o: dict) -> str:
     return " ".join(parts)
 
 
+DEMO_ADMIN = ("admin@demo.matchmade.local", "admin-demo-2026")
+
+
 def seed(db: Session, with_users: bool = True, today: date | None = None) -> None:
     """Load the demo. Dates are moved so that `today` (default: the real date) matches 14 Nov 2026."""
     global _shift
@@ -141,6 +144,11 @@ def seed(db: Session, with_users: bool = True, today: date | None = None) -> Non
             print("No admin created: set ADMIN_PASSWORD in .env, then run `python -m app.seed` again.")
         elif not db.scalar(select(User).where(User.email == s.admin_email)):
             db.add(User(email=s.admin_email, password_hash=hash_password(s.admin_password), role="admin"))
+        # Demo reviewer for the hackathon demo (the "Admin review queue" button). Like Thandi's login,
+        # this password is public: do not run the demo seed on a production database.
+        if not db.scalar(select(User).where(User.email == DEMO_ADMIN[0])):
+            db.add(User(email=DEMO_ADMIN[0], password_hash=hash_password(DEMO_ADMIN[1]), role="admin",
+                        consent_given_at=datetime.now(timezone.utc)))
         demo = data["demo_youth"]
         if not db.scalar(select(User).where(User.email == demo["email"])):
             now = datetime.now(timezone.utc)
@@ -187,4 +195,5 @@ if __name__ == "__main__":
         prepare_database(engine)
     with SessionLocal() as session:
         seed(session)
-    print("Demo data loaded. Sign in at /docs as thandi@demo.matchmade.local / thandi-demo-2026")
+    print("Demo data loaded. Demo logins: thandi@demo.matchmade.local / thandi-demo-2026, "
+          "admin@demo.matchmade.local / admin-demo-2026")

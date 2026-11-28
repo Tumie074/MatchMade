@@ -293,6 +293,9 @@ export async function setApplicationStatus(appId, { status, feedback, interview 
   }
   if (status === 'interview') {
     need(interview?.date, 'Choose an interview date.', 422);
+    const online = interview.mode === 'teams' || interview.mode === 'meet';
+    if (online) need(/^https:\/\/(teams\.(microsoft|live)\.com|meet\.google\.com)\//i.test(interview.link || ''), 'Add the Teams or Google Meet link.', 422);
+    else need((interview.place || '').trim().length > 3, 'Add the interview address.', 422);
     ap.interview = { ...interview };
   }
   ap.history = [...new Set([...(ap.history || []), ap.status, status])];
